@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Star } from 'lucide-react';
+import { MapPin, Sparkles, Star } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { ago, optColor, optLabel, useCadConfig, useCadPrefs, type CadConfig, type CadIncidentDetail, type CadIncidentRow, type CadMapData, type CadRadioRow, type CadUnitRow } from '../../lib/cad';
@@ -127,6 +127,59 @@ export function CadIncidents() {
   );
 }
 
+interface CadAiSuggestion {
+  generatedAt: string; model: string; summary: string; nextSteps: string[]; radio: string | null; notes: string[];
+  priority: { key: string; label: string } | null; type: { key: string; label: string } | null; keyword: string | null;
+  units: { id: string; callsign: string; reason: string; distance: number | null }[];
+}
+
+/** KI-Einsatzassistent: Vorschläge zu Einstufung, Einheiten, nächsten Schritten und Funkspruch. Übernommen wird nur per Klick. */
+function IncidentAi({ id, closed, assignedIds, onAssign, onRadio }: { id: string; closed: boolean; assignedIds: string[]; onAssign: (unitId: string) => void; onRadio: (text: string) => void }) {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const st = useQuery({ queryKey: ['cad-ai'], queryFn: () => api<{ available: boolean; reason: string | null }>('/cad/ai'), staleTime: 60_000 });
+  const [sug, setSug] = useState<CadAiSuggestion | null>(null);
+  const [applied, setApplied] = useState<string[]>([]);
+  useEffect(() => { setSug(null); setApplied([]); }, [id]);
+  const run = useMutation({ mutationFn: (force: boolean) => api<CadAiSuggestion>(`/cad/incidents/${id}/ai`, { body: { force } }), onSuccess: (r) => { setSug(r); setApplied([]); } });
+  const patch = useMutation({
+    mutationFn: ({ body }: { key: string; body: Record<string, unknown> }) => api(`/cad/incidents/${id}`, { method: 'PATCH', body }),
+    onSuccess: (_r, v) => { setApplied((a) => [...a, v.key]); for (const k of ['cad-incident', 'cad-incidents', 'cad-overview']) void qc.invalidateQueries({ queryKey: [k] }); },
+  });
+  if (!st.data?.available || closed) return null;
+  const done = (k: string) => applied.includes(k);
+  return (
+    <div className="mb-3 rounded border border-primary/30 bg-primary/5 p-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 font-semibold"><Sparkles size={14} />KI-Einsatzassistent</span>
+        <Button size="sm" variant={sug ? 'ghost' : 'secondary'} disabled={run.isPending} onClick={() => run.mutate(!!sug)}>{run.isPending ? 'KI wertet aus …' : sug ? 'Neu vorschlagen' : 'Vorschlag holen'}</Button>
+      </div>
+      {run.error && <p role="alert" className="mt-1 text-danger">{errText(run.error)}</p>}
+      {patch.error && <p role="alert" className="mt-1 text-danger">{errText(patch.error)}</p>}
+      {sug && (
+        <div className="mt-2 grid gap-2">
+          <p>{sug.summary}</p>
+          {(sug.priority || sug.type || sug.keyword) && can('cad.edit_incident') && (
+            <div className="flex flex-wrap gap-1">
+              {sug.priority && <Button size="sm" variant="secondary" disabled={done('p') || patch.isPending} onClick={() => patch.mutate({ key: 'p', body: { priority: sug.priority!.key } })}>{done('p') ? '✓ ' : ''}Priorität → {sug.priority.label}</Button>}
+              {sug.type && <Button size="sm" variant="secondary" disabled={done('t') || patch.isPending} onClick={() => patch.mutate({ key: 't', body: { type: sug.type!.key } })}>{done('t') ? '✓ ' : ''}Einsatzart → {sug.type.label}</Button>}
+              {sug.keyword && <Button size="sm" variant="secondary" disabled={done('k') || patch.isPending} onClick={() => patch.mutate({ key: 'k', body: { keyword: sug.keyword } })}>{done('k') ? '✓ ' : ''}Stichwort → {sug.keyword}</Button>}
+            </div>
+          )}
+          {sug.units.length > 0 && <div><p className="text-xs font-medium text-muted">Einheiten alarmieren</p><ul className="grid gap-1">{sug.units.map((u) => {
+            const isOn = assignedIds.includes(u.id);
+            return <li key={u.id} className="flex items-center justify-between gap-2"><span><b className="font-mono">{u.callsign}</b>{u.distance !== null && <span className="text-xs text-muted"> · {u.distance} m</span>} <span className="text-xs text-muted">– {u.reason}</span></span>{can('cad.assign_unit') && <Button size="sm" variant="secondary" disabled={isOn} onClick={() => onAssign(u.id)}>{isOn ? '✓ zugewiesen' : '+ zuweisen'}</Button>}</li>;
+          })}</ul></div>}
+          {sug.nextSteps.length > 0 && <div><p className="text-xs font-medium text-muted">Nächste Schritte</p><ul className="list-disc pl-5">{sug.nextSteps.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+          {sug.radio && <div className="flex items-start justify-between gap-2 rounded border border-line bg-panel px-2 py-1"><span>📻 {sug.radio}</span>{can('cad.radio') && <Button size="sm" variant="ghost" onClick={() => onRadio(sug.radio!)}>übernehmen</Button>}</div>}
+          {sug.notes.length > 0 && <ul className="list-disc pl-5 text-xs text-warning">{sug.notes.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+          <p className="text-[11px] text-muted">Vorschlag der KI ({sug.model}) – nichts wird automatisch geändert, der Disponent entscheidet.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const KIND: Record<string, string> = { CREATED: '🆕', STATUS: '🔄', ASSIGN: '🚓', RADIO: '📻', NOTE: '📝', CALL: '🚨' };
 
 export function IncidentDetail({ id, cfg }: { id: string; cfg: CadConfig }) {
@@ -158,6 +211,7 @@ export function IncidentDetail({ id, cfg }: { id: string; cfg: CadConfig }) {
       {can('cad.edit_incident') && <Button size="sm" variant="secondary" onClick={() => setEdit(true)}>Bearbeiten</Button>}
     </div>}>
       {err && <div role="alert" className="mb-2 rounded border border-danger/40 bg-danger/10 p-2 text-sm text-danger">{err}</div>}
+      <IncidentAi id={i.id} closed={!!st?.closed} assignedIds={active.map((u) => u.unitId)} onAssign={(u) => assign.mutate(u)} onRadio={setRadio} />
       <div className="grid gap-4 lg:grid-cols-2">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           {i.mapX !== null && i.mapZ !== null && <div className="col-span-2 mb-1"><MiniMap cfg={cfg} x={i.mapX} z={i.mapZ} to={`/cad/map?incident=${i.id}`} height={150} label={i.location ?? undefined} emoji="📋" /></div>}

@@ -13,6 +13,7 @@ import { CadService, type CadActor } from './cad.service';
 import { CadTabletService } from './cad-tablet.service';
 import { CadHandoverService } from './cad-handover.service';
 import { CadStatsService } from './cad-stats.service';
+import { CadAiService } from './cad-ai.service';
 import { CadLinkInterceptor } from './cad-link.interceptor';
 import { CadConfigService, cadConfigSchema } from './cad-config.service';
 import { ErlcService, erlcServerInput } from './erlc.service';
@@ -73,6 +74,7 @@ export class CadController {
   constructor(
     private readonly s: CadService, private readonly tablet: CadTabletService, private readonly cfg: CadConfigService, private readonly perms: PermissionService,
     private readonly handover: CadHandoverService, private readonly statsSvc: CadStatsService, private readonly erlc: ErlcService,
+    private readonly ai: CadAiService,
   ) {}
 
   // Konfiguration
@@ -94,6 +96,11 @@ export class CadController {
   async incidents(@Cad() a: CadActor & { roles: string[] }, @Query(zodBody(listQ)) q: z.infer<typeof listQ>) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.s.listIncidents({ active: q.active === 'true', q: q.q, take: q.take }, a); }
   @Get('incidents/:id') @RequirePermission('cad.view')
   async incident(@Cad() a: CadActor & { roles: string[] }, @Param('id', ParseUUIDPipe) id: string) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.s.getIncident(id, a); }
+  /** KI-Einsatzassistent: Status (ohne KI-Aufruf) und Vorschlag für einen Einsatz – ändert selbst nichts. */
+  @Get('ai') @RequirePermission('cad.view')
+  aiState() { return this.ai.state(); }
+  @Post('incidents/:id/ai') @HttpCode(200) @RequirePermission('cad.view')
+  async aiSuggest(@Cad() a: CadActor & { roles: string[] }, @Param('id', ParseUUIDPipe) id: string, @Body(zodBody(z.object({ force: z.boolean().optional() }))) b: { force?: boolean }) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.ai.suggest(a, id, !!b.force); }
   @Post('incidents') @RequirePermission('cad.create_incident')
   createIncident(@Cad() a: CadActor, @Body(zodBody(incidentBody)) b: z.infer<typeof incidentBody>) { return this.s.createIncident(a, b); }
   @Patch('incidents/:id') @RequirePermission('cad.edit_incident')

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, FileText, RefreshCw } from 'lucide-react';
+import { Copy, FileText, RefreshCw, Sparkles } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errText } from '../../lib/tickets';
@@ -22,6 +22,40 @@ interface Situation {
   tasks: Section & { items: { key: string; label: string; count: number; href: string }[] };
   critical: { kind: string; id: string; text: string }[];
 }
+type Level = 'RUHIG' | 'ERHOEHT' | 'ANGESPANNT' | 'KRITISCH';
+interface AiBriefing { result: { lage: Level; zusammenfassung: string; prioritaeten: { titel: string; begruendung: string; bezug: string | null }[]; risiken: string[]; empfehlungen: string[]; datenluecken: string[] }; model: string; generatedAt: string; dataAsOf: string; truncated: boolean; requestedBy: string | null }
+interface AiState { available: boolean; reason: string | null; model: string; usedToday: number; dailyLimit: number; running: boolean; briefing: AiBriefing | null }
+const LEVEL: Record<Level, { label: string; tone: 'success' | 'info' | 'warning' | 'danger' }> = { RUHIG: { label: '🟢 Ruhig', tone: 'success' }, ERHOEHT: { label: '🟡 Erhöht', tone: 'info' }, ANGESPANNT: { label: '🟠 Angespannt', tone: 'warning' }, KRITISCH: { label: '🔴 Kritisch', tone: 'danger' } };
+
+/** KI-Lageeinschätzung: fasst die angezeigten Daten zusammen, nennt Prioritäten, Risiken und Empfehlungen. Entscheidet nichts. */
+function AiBriefingCard() {
+  const qc = useQueryClient();
+  const st = useQuery({ queryKey: ['situation-ai'], queryFn: () => api<AiState>('/situation/ai') });
+  const gen = useMutation({ mutationFn: (force: boolean) => api<AiBriefing>('/situation/ai', { body: { force } }), onSuccess: (b) => qc.setQueryData<AiState>(['situation-ai'], (s) => (s ? { ...s, briefing: b, usedToday: s.usedToday + 1 } : s)) });
+  if (!st.data) return null;
+  if (!st.data.available) return <Card title={<span className="flex items-center gap-1.5"><Sparkles size={14} />KI-Lageeinschätzung</span>}><p className="text-sm text-muted">{st.data.reason}</p></Card>;
+  const b = st.data.briefing;
+  const r = b?.result;
+  return (
+    <Card title={<span className="flex flex-wrap items-center gap-2"><Sparkles size={14} />KI-Lageeinschätzung{r && <Badge tone={LEVEL[r.lage].tone}>{LEVEL[r.lage].label}</Badge>}</span>}
+      actions={<Button size="sm" variant={b ? 'secondary' : 'primary'} disabled={gen.isPending} onClick={() => gen.mutate(!!b)}><Sparkles size={14} />{gen.isPending ? 'KI wertet aus …' : b ? 'Neu einschätzen' : 'Lage von KI einschätzen'}</Button>}>
+      {gen.error && <p role="alert" className="mb-2 text-sm text-danger">{errText(gen.error)}</p>}
+      {!r ? <p className="text-sm text-muted">Die KI fasst die aktuelle Lage zusammen und schlägt Prioritäten und Maßnahmen vor. Übermittelt werden nur Lagedaten (Einsätze, Rufnamen, Zahlen) – keine Namen von Beamten.</p> : (
+        <div className="grid gap-3 text-sm">
+          <p className="whitespace-pre-wrap">{r.zusammenfassung}</p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {r.prioritaeten.length > 0 && <div><p className="mb-1 text-xs font-semibold text-muted">Prioritäten</p><ol className="grid list-decimal gap-1 pl-5">{r.prioritaeten.map((p, i) => <li key={i}><b>{p.titel}</b>{p.bezug && <span className="text-xs text-muted"> · {p.bezug}</span>}<p className="text-xs text-muted">{p.begruendung}</p></li>)}</ol></div>}
+            {r.empfehlungen.length > 0 && <div><p className="mb-1 text-xs font-semibold text-muted">Empfehlungen</p><ul className="grid list-disc gap-1 pl-5">{r.empfehlungen.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+            {r.risiken.length > 0 && <div><p className="mb-1 text-xs font-semibold text-muted">Risiken</p><ul className="grid list-disc gap-1 pl-5 text-warning">{r.risiken.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+            {r.datenluecken.length > 0 && <div><p className="mb-1 text-xs font-semibold text-muted">Datenlücken</p><ul className="grid list-disc gap-1 pl-5 text-muted">{r.datenluecken.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+          </div>
+          <p className="text-xs text-muted">Automatisch erstellt ({b!.model}) {age(b!.generatedAt)}{b!.requestedBy ? ` · angefordert von ${b!.requestedBy}` : ''}{b!.truncated ? ' · Daten gekürzt' : ''} · nur Hinweis, die Führung entscheidet.</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 interface SavedReport { id: string; number: string; note: string | null; createdAt: string; createdBy: string; text?: string }
 const AUTO_KEY = 'enrp.situation.auto';
 
@@ -35,7 +69,9 @@ export function SituationPage() {
   const [show, setShow] = useState<SavedReport | null>(null);
   const [note, setNote] = useState('');
   const [compose, setCompose] = useState(false);
-  const create = useMutation({ mutationFn: () => api<SavedReport>('/situation/reports', { body: { note: note.trim() || null } }), onSuccess: (r) => { setCompose(false); setNote(''); setShow(r); void qc.invalidateQueries({ queryKey: ['situation-reports'] }); } });
+  const [withAi, setWithAi] = useState(false);
+  const aiState = useQuery({ queryKey: ['situation-ai'], queryFn: () => api<AiState>('/situation/ai') });
+  const create = useMutation({ mutationFn: () => api<SavedReport>('/situation/reports', { body: { note: note.trim() || null, ai: withAi && !!aiState.data?.available } }), onSuccess: (r) => { setCompose(false); setNote(''); setShow(r); void qc.invalidateQueries({ queryKey: ['situation-reports'] }); } });
   const open = useMutation({ mutationFn: (id: string) => api<SavedReport>(`/situation/reports/${id}`), onSuccess: setShow });
   const o = q.data;
   return (
@@ -52,6 +88,7 @@ export function SituationPage() {
       {q.isLoading ? <SkeletonRows /> : q.error ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : o && (
         <div className="grid gap-4">
           <p className="text-xs text-muted">Datenstand: {dt(o.generatedAt)} ({age(o.generatedAt)}){q.isFetching ? ' · wird aktualisiert …' : ''}</p>
+          <AiBriefingCard />
           {o.critical.length > 0 && (
             <Card title="⚠️ Kritisch / fehlende Pflichtangaben">
               <ul className="grid gap-1 text-sm">{o.critical.map((c) => <li key={`${c.kind}-${c.id}`} className="rounded border border-danger/40 bg-danger/10 px-2 py-1">{c.kind === 'INCIDENT' || c.kind === 'MISSING' ? <Link className="underline" to={`/cad/incidents?id=${c.id}`}>{c.text}</Link> : c.kind === 'CALL' ? <Link className="underline" to={`/cad/calls?id=${c.id}`}>{c.text}</Link> : c.text}</li>)}</ul>
@@ -130,8 +167,9 @@ export function SituationPage() {
         <div className="grid gap-2 text-sm">
           <p className="text-xs text-muted">Der Bericht enthält den aktuellen Datenstand (Personal, Einsätze, Fahndungen, Berichte, Störungen, offene Aufgaben) und wird unveränderlich gespeichert.</p>
           <Textarea aria-label="Anmerkung" rows={3} maxLength={2000} placeholder="Anmerkung der Führung (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+          {aiState.data?.available && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={withAi} onChange={(e) => setWithAi(e.target.checked)} /><Sparkles size={12} />KI-Lageeinschätzung anhängen (gekennzeichnet als automatisch erstellt)</label>}
           {create.error && <p role="alert" className="text-danger">{errText(create.error)}</p>}
-          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCompose(false)}>Abbrechen</Button><Button disabled={create.isPending} onClick={() => create.mutate()}>Erzeugen</Button></div>
+          <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setCompose(false)}>Abbrechen</Button><Button disabled={create.isPending} onClick={() => create.mutate()}>{create.isPending && withAi ? 'KI wertet aus …' : 'Erzeugen'}</Button></div>
         </div>
       </Modal>
       <Modal open={!!show} wide title={show ? `Lagebericht ${show.number}` : ''} onClose={() => setShow(null)}>

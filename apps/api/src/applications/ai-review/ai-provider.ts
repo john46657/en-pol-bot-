@@ -6,7 +6,8 @@ import { AI_PROVIDERS, AI_REVIEW_RESPONSE_SCHEMA, type AiProviderName } from '@e
  * Welcher Anbieter genutzt wird, steht ausschließlich in der Server-Umgebung (`AI_PROVIDER`, `*_API_KEY`).
  * Schlüssel werden nie geloggt, gespeichert, an das Frontend oder an Discord gegeben.
  */
-export interface AiGenerateRequest { system: string; user: string }
+/** `schema`: Antwort-Schema (Gemini-Format, OpenAPI-Teilmenge) – ohne Angabe das der Bewerbungsprüfung. */
+export interface AiGenerateRequest { system: string; user: string; schema?: object; temperature?: number; maxOutputTokens?: number }
 export interface AiGenerateResult { text: string; model: string }
 export interface AiProvider {
   readonly name: string;
@@ -93,7 +94,7 @@ export class GeminiProvider implements AiProvider {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: req.system }] },
           contents: [{ role: 'user', parts: [{ text: req.user }] }],
-          generationConfig: { responseMimeType: 'application/json', responseSchema: AI_REVIEW_RESPONSE_SCHEMA, temperature: 0.2, maxOutputTokens: 8192 },
+          generationConfig: { responseMimeType: 'application/json', responseSchema: req.schema ?? AI_REVIEW_RESPONSE_SCHEMA, temperature: req.temperature ?? 0.2, maxOutputTokens: req.maxOutputTokens ?? 8192 },
         }),
       });
     } catch {
@@ -134,7 +135,7 @@ interface ChatResponse {
   error?: { message?: string; code?: string | number; type?: string };
 }
 /** Diese Schnittstelle erzwingt kein Schema – es wird deshalb im Prompt mitgegeben und das Ergebnis serverseitig geprüft. */
-const SCHEMA_HINT = `\n\n## Antwortformat\nAntworte ausschließlich mit einem JSON-Objekt nach diesem Schema (Typnamen in Großbuchstaben = JSON-Typen):\n${JSON.stringify(AI_REVIEW_RESPONSE_SCHEMA)}`;
+const schemaHint = (schema: object) => `\n\n## Antwortformat\nAntworte ausschließlich mit einem JSON-Objekt nach diesem Schema (Typnamen in Großbuchstaben = JSON-Typen):\n${JSON.stringify(schema)}`;
 
 export class OpenAiCompatibleProvider implements AiProvider {
   constructor(readonly name: Exclude<AiProviderName, 'gemini'>, private readonly apiKey: string | null, readonly model: string, private readonly base: string) {}
@@ -146,8 +147,8 @@ export class OpenAiCompatibleProvider implements AiProvider {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
         body: JSON.stringify({
-          model: this.model, temperature: 0.2, max_tokens: 4096, response_format: { type: 'json_object' },
-          messages: [{ role: 'system', content: req.system + SCHEMA_HINT }, { role: 'user', content: req.user }],
+          model: this.model, temperature: req.temperature ?? 0.2, max_tokens: Math.min(req.maxOutputTokens ?? 4096, 4096), response_format: { type: 'json_object' },
+          messages: [{ role: 'system', content: req.system + schemaHint(req.schema ?? AI_REVIEW_RESPONSE_SCHEMA) }, { role: 'user', content: req.user }],
         }),
       });
     } catch {

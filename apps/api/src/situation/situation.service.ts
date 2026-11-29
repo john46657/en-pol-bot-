@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { statusLabel } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,11 +10,18 @@ import { QualityService } from '../quality/quality.service';
 import { AppError } from '../common/errors';
 import { makeNumber } from '../common/numbering';
 import { onePersonnel } from '../common/guild-context';
+import { AiJsonRunner } from '../applications/ai-review/ai-json';
+import { buildSituationAiInput, parseSituationAi, renderSituationAi, SITUATION_AI_SCHEMA, SITUATION_AI_SYSTEM_PROMPT, type SituationAiResult } from './situation-ai';
 
 const OPEN_REPORTS = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'REJECTED'];
 const OPEN_APPLICATIONS = ['SUBMITTED', 'SCREENING', 'INTERVIEW', 'PENDING_DECISION'];
 const CRITICAL_PRIORITIES = ['CRITICAL', 'URGENT', 'HIGH'];
 const minutesSince = (d: Date, now: number) => Math.max(0, Math.round((now - d.getTime()) / 60_000));
+/** Ein Ergebnis wird so lange wiederverwendet, statt die KI erneut zu fragen (außer „neu erstellen“). */
+const AI_REUSE_MS = 120_000;
+/** Mindestabstand zwischen zwei KI-Aufrufen, auch bei „neu erstellen“ (Schutz vor Mehrfachklicks/Kosten). */
+const AI_MIN_GAP_MS = process.env.NODE_ENV === 'test' ? 0 : 15_000;
+export interface SituationAiBriefing { result: SituationAiResult; model: string; provider: string; generatedAt: string; dataAsOf: string; truncated: boolean; requestedBy: string | null }
 const de = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 /**
@@ -23,6 +30,11 @@ const de = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleStr
  */
 @Injectable()
 export class SituationService {
+  private readonly log = new Logger('SituationAi');
+  private lastAi: SituationAiBriefing | null = null;
+  private aiInflight: Promise<SituationAiBriefing> | null = null;
+  private readonly ai = new AiJsonRunner('KI-Lageeinschätzung', 'SITUATION_AI_DAILY_LIMIT', 200);
+
   constructor(
     private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly perms: PermissionService,
     private readonly cad: CadService, private readonly cadCfg: CadConfigService, private readonly quality: QualityService,
@@ -171,9 +183,49 @@ export class SituationService {
     return L.join('\n');
   }
 
-  async createReport(actor: Actor, note?: string | null) {
+  // ───────────── KI-Lageeinschätzung ─────────────
+  /** Status für das Dashboard: eingerichtet? letzte Einschätzung? (löst nie einen KI-Aufruf aus) */
+  aiState() {
+    return { ...this.ai.state(), running: !!this.aiInflight, briefing: this.lastAi };
+  }
+
+  /**
+   * KI-Einschätzung der aktuellen Lage. Eine frische Einschätzung (< 2 Min.) wird wiederverwendet; gleichzeitige Anfragen
+   * teilen sich einen Aufruf. Übermittelt werden nur Lagedaten ohne Namen von Beamten.
+   */
+  async aiBriefing(actor: Actor, opts: { force?: boolean } = {}): Promise<SituationAiBriefing & { reused: boolean }> {
+    const age = this.lastAi ? Date.now() - new Date(this.lastAi.generatedAt).getTime() : Infinity;
+    if (this.lastAi && (age < AI_MIN_GAP_MS || (!opts.force && age < AI_REUSE_MS))) return { ...this.lastAi, reused: true };
+    if (this.aiInflight) return { ...(await this.aiInflight), reused: true };
+    const c = this.ai.reserve();
+    const run = (async () => {
+      const data = await this.overview(actor);
+      const input = buildSituationAiInput(data, c.maxInputChars);
+      const by = actor.userId ? (await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } }))?.displayName ?? null : null;
+      const started = Date.now();
+      const out = await this.ai.run(c, { system: SITUATION_AI_SYSTEM_PROMPT, user: `Aktuelle Lagedaten (JSON):\n${input.text}`, schema: SITUATION_AI_SCHEMA, temperature: 0.3, maxOutputTokens: 4096 }, parseSituationAi);
+      await this.audit.record(actor, { action: 'situation.ai.briefing', module: 'cad', entityType: 'Situation', entityId: 'ai', after: { model: out.model, level: out.result.lage, chars: input.text.length, truncated: input.truncated, ms: Date.now() - started } });
+      return { result: out.result, model: out.model, provider: c.provider, generatedAt: new Date().toISOString(), dataAsOf: data.generatedAt, truncated: input.truncated, requestedBy: by } satisfies SituationAiBriefing;
+    })();
+    this.aiInflight = run;
+    try {
+      this.lastAi = await run;
+      return { ...this.lastAi, reused: false };
+    } catch (e) {
+      this.log.warn(`KI-Lageeinschätzung fehlgeschlagen: ${e instanceof AppError ? e.code : e instanceof Error ? e.name : 'unknown'}`);
+      throw e;
+    } finally {
+      this.aiInflight = null;
+    }
+  }
+
+  async createReport(actor: Actor, note?: string | null, withAi = false) {
     const data = await this.overview(actor);
-    const text = this.render(data, note);
+    let text = this.render(data, note);
+    if (withAi) {
+      const b = await this.aiBriefing(actor);
+      text += `\n\n${renderSituationAi(b.result, { model: b.model, at: de(b.generatedAt) })}`;
+    }
     const row = await this.prisma.situationReport.create({ data: { number: makeNumber('L'), data: data as unknown as Prisma.InputJsonValue, text, note: note ?? null, createdById: actor.userId! } });
     await this.audit.record(actor, { action: 'situation.report.create', module: 'cad', entityType: 'SituationReport', entityId: row.id, after: { number: row.number } });
     return { id: row.id, number: row.number, createdAt: row.createdAt, text };

@@ -9,6 +9,7 @@ import { CadConfigService } from './cad-config.service';
 import { CadNotifyService } from './cad-notify.service';
 import { CadHandoverService } from './cad-handover.service';
 import { CadStatsService } from './cad-stats.service';
+import { CadAiService } from './cad-ai.service';
 import { ErlcService } from './erlc.service';
 import { ErlcSyncService } from './erlc-sync.service';
 import { ErlcWantedService } from './erlc-wanted.service';
@@ -17,7 +18,7 @@ import { ErlcWantedService } from './erlc-wanted.service';
 @Module({
   imports: [MediaModule, FleetModule],
   controllers: [CadController, ErlcController, WantedHitsController],
-  providers: [CadLinkInterceptor, CadService, CadTabletService, CadConfigService, CadNotifyService, CadHandoverService, CadStatsService, ErlcService, ErlcSyncService, ErlcWantedService],
+  providers: [CadLinkInterceptor, CadService, CadTabletService, CadConfigService, CadNotifyService, CadHandoverService, CadStatsService, CadAiService, ErlcService, ErlcSyncService, ErlcWantedService],
   exports: [CadService, CadConfigService, ErlcService],
 })
 export class CadModule implements OnApplicationBootstrap, OnModuleDestroy {
