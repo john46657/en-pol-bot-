@@ -21,10 +21,16 @@ const quality_service_1 = require("../quality/quality.service");
 const errors_1 = require("../common/errors");
 const numbering_1 = require("../common/numbering");
 const guild_context_1 = require("../common/guild-context");
+const ai_json_1 = require("../applications/ai-review/ai-json");
+const situation_ai_1 = require("./situation-ai");
 const OPEN_REPORTS = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'REJECTED'];
 const OPEN_APPLICATIONS = ['SUBMITTED', 'SCREENING', 'INTERVIEW', 'PENDING_DECISION'];
 const CRITICAL_PRIORITIES = ['CRITICAL', 'URGENT', 'HIGH'];
 const minutesSince = (d, now) => Math.max(0, Math.round((now - d.getTime()) / 60_000));
+/** Ein Ergebnis wird so lange wiederverwendet, statt die KI erneut zu fragen (außer „neu erstellen“). */
+const AI_REUSE_MS = 120_000;
+/** Mindestabstand zwischen zwei KI-Aufrufen, auch bei „neu erstellen“ (Schutz vor Mehrfachklicks/Kosten). */
+const AI_MIN_GAP_MS = process.env.NODE_ENV === 'test' ? 0 : 15_000;
 const de = (d) => (d ? new Date(d).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' }) : '—');
 /**
  * Automatischer Lageassistent: fasst ausschließlich vorhandene Daten zusammen (CAD, Dienst, Fahndungen, Berichte, ER:LC-Notrufe,
@@ -37,6 +43,10 @@ let SituationService = class SituationService {
     cad;
     cadCfg;
     quality;
+    log = new common_1.Logger('SituationAi');
+    lastAi = null;
+    aiInflight = null;
+    ai = new ai_json_1.AiJsonRunner('KI-Lageeinschätzung', 'SITUATION_AI_DAILY_LIMIT', 200);
     constructor(prisma, audit, perms, cad, cadCfg, quality) {
         this.prisma = prisma;
         this.audit = audit;
@@ -200,9 +210,51 @@ let SituationService = class SituationService {
             line(`- ${t.label}: ${t.count}`);
         return L.join('\n');
     }
-    async createReport(actor, note) {
+    // ───────────── KI-Lageeinschätzung ─────────────
+    /** Status für das Dashboard: eingerichtet? letzte Einschätzung? (löst nie einen KI-Aufruf aus) */
+    aiState() {
+        return { ...this.ai.state(), running: !!this.aiInflight, briefing: this.lastAi };
+    }
+    /**
+     * KI-Einschätzung der aktuellen Lage. Eine frische Einschätzung (< 2 Min.) wird wiederverwendet; gleichzeitige Anfragen
+     * teilen sich einen Aufruf. Übermittelt werden nur Lagedaten ohne Namen von Beamten.
+     */
+    async aiBriefing(actor, opts = {}) {
+        const age = this.lastAi ? Date.now() - new Date(this.lastAi.generatedAt).getTime() : Infinity;
+        if (this.lastAi && (age < AI_MIN_GAP_MS || (!opts.force && age < AI_REUSE_MS)))
+            return { ...this.lastAi, reused: true };
+        if (this.aiInflight)
+            return { ...(await this.aiInflight), reused: true };
+        const c = this.ai.reserve();
+        const run = (async () => {
+            const data = await this.overview(actor);
+            const input = (0, situation_ai_1.buildSituationAiInput)(data, c.maxInputChars);
+            const by = actor.userId ? (await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } }))?.displayName ?? null : null;
+            const started = Date.now();
+            const out = await this.ai.run(c, { system: situation_ai_1.SITUATION_AI_SYSTEM_PROMPT, user: `Aktuelle Lagedaten (JSON):\n${input.text}`, schema: situation_ai_1.SITUATION_AI_SCHEMA, temperature: 0.3, maxOutputTokens: 4096 }, situation_ai_1.parseSituationAi);
+            await this.audit.record(actor, { action: 'situation.ai.briefing', module: 'cad', entityType: 'Situation', entityId: 'ai', after: { model: out.model, level: out.result.lage, chars: input.text.length, truncated: input.truncated, ms: Date.now() - started } });
+            return { result: out.result, model: out.model, provider: c.provider, generatedAt: new Date().toISOString(), dataAsOf: data.generatedAt, truncated: input.truncated, requestedBy: by };
+        })();
+        this.aiInflight = run;
+        try {
+            this.lastAi = await run;
+            return { ...this.lastAi, reused: false };
+        }
+        catch (e) {
+            this.log.warn(`KI-Lageeinschätzung fehlgeschlagen: ${e instanceof errors_1.AppError ? e.code : e instanceof Error ? e.name : 'unknown'}`);
+            throw e;
+        }
+        finally {
+            this.aiInflight = null;
+        }
+    }
+    async createReport(actor, note, withAi = false) {
         const data = await this.overview(actor);
-        const text = this.render(data, note);
+        let text = this.render(data, note);
+        if (withAi) {
+            const b = await this.aiBriefing(actor);
+            text += `\n\n${(0, situation_ai_1.renderSituationAi)(b.result, { model: b.model, at: de(b.generatedAt) })}`;
+        }
         const row = await this.prisma.situationReport.create({ data: { number: (0, numbering_1.makeNumber)('L'), data: data, text, note: note ?? null, createdById: actor.userId } });
         await this.audit.record(actor, { action: 'situation.report.create', module: 'cad', entityType: 'SituationReport', entityId: row.id, after: { number: row.number } });
         return { id: row.id, number: row.number, createdAt: row.createdAt, text };

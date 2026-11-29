@@ -189,10 +189,27 @@ export declare class SituationController {
     }>;
     create(a: Actor, b: {
         note?: string | null;
+        ai?: boolean;
     }): Promise<{
         id: string;
         number: string;
         createdAt: Date;
         text: string;
+    }>;
+    /** KI-Lageeinschätzung: Status und letzte Einschätzung (ohne KI-Aufruf) */
+    ai(): {
+        running: boolean;
+        briefing: import("./situation.service").SituationAiBriefing | null;
+        available: boolean;
+        reason: string | null;
+        model: string;
+        usedToday: number;
+        dailyLimit: number;
+    };
+    /** KI-Lageeinschätzung erstellen (frisches Ergebnis wird bis 2 Min. wiederverwendet, `force` erzwingt neu) */
+    aiBriefing(a: Actor, b: {
+        force?: boolean;
+    }): Promise<import("./situation.service").SituationAiBriefing & {
+        reused: boolean;
     }>;
 }

@@ -27,7 +27,11 @@ let SituationController = class SituationController {
     overview(a) { return this.s.overview(a); }
     reports() { return this.s.listReports(); }
     report(id) { return this.s.getReport(id); }
-    create(a, b) { return this.s.createReport(a, b.note ?? null); }
+    create(a, b) { return this.s.createReport(a, b.note ?? null, !!b.ai); }
+    /** KI-Lageeinschätzung: Status und letzte Einschätzung (ohne KI-Aufruf) */
+    ai() { return this.s.aiState(); }
+    /** KI-Lageeinschätzung erstellen (frisches Ergebnis wird bis 2 Min. wiederverwendet, `force` erzwingt neu) */
+    aiBriefing(a, b) { return this.s.aiBriefing(a, { force: !!b.force }); }
 };
 exports.SituationController = SituationController;
 __decorate([
@@ -57,11 +61,28 @@ __decorate([
     (0, common_1.Post)('reports'),
     (0, decorators_1.RequirePermission)('situation.create'),
     __param(0, (0, decorators_1.CurrentActor)()),
-    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(zod_1.z.object({ note: zod_1.z.string().trim().max(2000).nullish() })))),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(zod_1.z.object({ note: zod_1.z.string().trim().max(2000).nullish(), ai: zod_1.z.boolean().optional() })))),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", void 0)
 ], SituationController.prototype, "create", null);
+__decorate([
+    (0, common_1.Get)('ai'),
+    (0, decorators_1.RequirePermission)('situation.view'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], SituationController.prototype, "ai", null);
+__decorate([
+    (0, common_1.Post)('ai'),
+    (0, common_1.HttpCode)(200),
+    (0, decorators_1.RequirePermission)('situation.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(zod_1.z.object({ force: zod_1.z.boolean().optional() })))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], SituationController.prototype, "aiBriefing", null);
 exports.SituationController = SituationController = __decorate([
     (0, swagger_1.ApiTags)('situation'),
     (0, common_1.Controller)('situation'),

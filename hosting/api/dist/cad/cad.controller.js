@@ -26,6 +26,7 @@ const cad_service_1 = require("./cad.service");
 const cad_tablet_service_1 = require("./cad-tablet.service");
 const cad_handover_service_1 = require("./cad-handover.service");
 const cad_stats_service_1 = require("./cad-stats.service");
+const cad_ai_service_1 = require("./cad-ai.service");
 const cad_link_interceptor_1 = require("./cad-link.interceptor");
 const cad_config_service_1 = require("./cad-config.service");
 const erlc_service_1 = require("./erlc.service");
@@ -84,7 +85,8 @@ let CadController = class CadController {
     handover;
     statsSvc;
     erlc;
-    constructor(s, tablet, cfg, perms, handover, statsSvc, erlc) {
+    ai;
+    constructor(s, tablet, cfg, perms, handover, statsSvc, erlc, ai) {
         this.s = s;
         this.tablet = tablet;
         this.cfg = cfg;
@@ -92,6 +94,7 @@ let CadController = class CadController {
         this.handover = handover;
         this.statsSvc = statsSvc;
         this.erlc = erlc;
+        this.ai = ai;
     }
     // Konfiguration
     config() { return this.cfg.get(); }
@@ -103,6 +106,9 @@ let CadController = class CadController {
     // Einsätze
     async incidents(a, q) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.s.listIncidents({ active: q.active === 'true', q: q.q, take: q.take }, a); }
     async incident(a, id) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.s.getIncident(id, a); }
+    /** KI-Einsatzassistent: Status (ohne KI-Aufruf) und Vorschlag für einen Einsatz – ändert selbst nichts. */
+    aiState() { return this.ai.state(); }
+    async aiSuggest(a, id, b) { await this.s.assertCrossServer(a, 'view_incidents', a.roles); return this.ai.suggest(a, id, !!b.force); }
     createIncident(a, b) { return this.s.createIncident(a, b); }
     updateIncident(a, id, b) { return this.s.updateIncident(a, id, b); }
     async status(a, id, b) { await this.s.assertCrossServer(a, 'dispatch', a.roles); return this.s.setStatus(a, id, b.status, b.note); }
@@ -229,6 +235,24 @@ __decorate([
     __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], CadController.prototype, "incident", null);
+__decorate([
+    (0, common_1.Get)('ai'),
+    (0, decorators_1.RequirePermission)('cad.view'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], CadController.prototype, "aiState", null);
+__decorate([
+    (0, common_1.Post)('incidents/:id/ai'),
+    (0, common_1.HttpCode)(200),
+    (0, decorators_1.RequirePermission)('cad.view'),
+    __param(0, Cad()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),
+    __param(2, (0, common_1.Body)((0, zod_pipe_1.zodBody)(zod_1.z.object({ force: zod_1.z.boolean().optional() })))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, Object]),
+    __metadata("design:returntype", Promise)
+], CadController.prototype, "aiSuggest", null);
 __decorate([
     (0, common_1.Post)('incidents'),
     (0, decorators_1.RequirePermission)('cad.create_incident'),
@@ -585,7 +609,8 @@ exports.CadController = CadController = __decorate([
     (0, common_1.UseInterceptors)(cad_link_interceptor_1.CadLinkInterceptor),
     (0, common_1.Controller)('cad'),
     __metadata("design:paramtypes", [cad_service_1.CadService, cad_tablet_service_1.CadTabletService, cad_config_service_1.CadConfigService, permission_service_1.PermissionService,
-        cad_handover_service_1.CadHandoverService, cad_stats_service_1.CadStatsService, erlc_service_1.ErlcService])
+        cad_handover_service_1.CadHandoverService, cad_stats_service_1.CadStatsService, erlc_service_1.ErlcService,
+        cad_ai_service_1.CadAiService])
 ], CadController);
 const commandBody = zod_1.z.object({ command: zod_1.z.string().trim().min(2).max(500), confirm: zod_1.z.boolean().optional() });
 let ErlcController = class ErlcController {

@@ -5,9 +5,13 @@ import { type AiProviderName } from '@enrp/shared';
  * Welcher Anbieter genutzt wird, steht ausschließlich in der Server-Umgebung (`AI_PROVIDER`, `*_API_KEY`).
  * Schlüssel werden nie geloggt, gespeichert, an das Frontend oder an Discord gegeben.
  */
+/** `schema`: Antwort-Schema (Gemini-Format, OpenAPI-Teilmenge) – ohne Angabe das der Bewerbungsprüfung. */
 export interface AiGenerateRequest {
     system: string;
     user: string;
+    schema?: object;
+    temperature?: number;
+    maxOutputTokens?: number;
 }
 export interface AiGenerateResult {
     text: string;

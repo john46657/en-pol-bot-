@@ -85,7 +85,7 @@ class GeminiProvider {
                 body: JSON.stringify({
                     systemInstruction: { parts: [{ text: req.system }] },
                     contents: [{ role: 'user', parts: [{ text: req.user }] }],
-                    generationConfig: { responseMimeType: 'application/json', responseSchema: shared_1.AI_REVIEW_RESPONSE_SCHEMA, temperature: 0.2, maxOutputTokens: 8192 },
+                    generationConfig: { responseMimeType: 'application/json', responseSchema: req.schema ?? shared_1.AI_REVIEW_RESPONSE_SCHEMA, temperature: req.temperature ?? 0.2, maxOutputTokens: req.maxOutputTokens ?? 8192 },
                 }),
             });
         }
@@ -136,7 +136,7 @@ function geminiError(status, body) {
     return new AiProviderError('UNAVAILABLE', `Der KI-Dienst hat mit Fehler ${status} geantwortet.`);
 }
 /** Diese Schnittstelle erzwingt kein Schema – es wird deshalb im Prompt mitgegeben und das Ergebnis serverseitig geprüft. */
-const SCHEMA_HINT = `\n\n## Antwortformat\nAntworte ausschließlich mit einem JSON-Objekt nach diesem Schema (Typnamen in Großbuchstaben = JSON-Typen):\n${JSON.stringify(shared_1.AI_REVIEW_RESPONSE_SCHEMA)}`;
+const schemaHint = (schema) => `\n\n## Antwortformat\nAntworte ausschließlich mit einem JSON-Objekt nach diesem Schema (Typnamen in Großbuchstaben = JSON-Typen):\n${JSON.stringify(schema)}`;
 class OpenAiCompatibleProvider {
     name;
     apiKey;
@@ -155,8 +155,8 @@ class OpenAiCompatibleProvider {
                 method: 'POST', signal,
                 headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
                 body: JSON.stringify({
-                    model: this.model, temperature: 0.2, max_tokens: 4096, response_format: { type: 'json_object' },
-                    messages: [{ role: 'system', content: req.system + SCHEMA_HINT }, { role: 'user', content: req.user }],
+                    model: this.model, temperature: req.temperature ?? 0.2, max_tokens: Math.min(req.maxOutputTokens ?? 4096, 4096), response_format: { type: 'json_object' },
+                    messages: [{ role: 'system', content: req.system + schemaHint(req.schema ?? shared_1.AI_REVIEW_RESPONSE_SCHEMA) }, { role: 'user', content: req.user }],
                 }),
             });
         }

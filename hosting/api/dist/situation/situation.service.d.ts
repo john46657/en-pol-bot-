@@ -5,6 +5,16 @@ import { PermissionService } from '../authz/permission.service';
 import { CadService } from '../cad/cad.service';
 import { CadConfigService } from '../cad/cad-config.service';
 import { QualityService } from '../quality/quality.service';
+import { type SituationAiResult } from './situation-ai';
+export interface SituationAiBriefing {
+    result: SituationAiResult;
+    model: string;
+    provider: string;
+    generatedAt: string;
+    dataAsOf: string;
+    truncated: boolean;
+    requestedBy: string | null;
+}
 /**
  * Automatischer Lageassistent: fasst ausschließlich vorhandene Daten zusammen (CAD, Dienst, Fahndungen, Berichte, ER:LC-Notrufe,
  * Störungen, offene Führungsaufgaben). Jeder Abschnitt nennt Quelle und Datenstand. Es wird nichts geschätzt oder ergänzt.
@@ -16,6 +26,10 @@ export declare class SituationService {
     private readonly cad;
     private readonly cadCfg;
     private readonly quality;
+    private readonly log;
+    private lastAi;
+    private aiInflight;
+    private readonly ai;
     constructor(prisma: PrismaService, audit: AuditService, perms: PermissionService, cad: CadService, cadCfg: CadConfigService, quality: QualityService);
     overview(actor: Actor): Promise<{
         generatedAt: string;
@@ -184,7 +198,26 @@ export declare class SituationService {
     }>;
     /** Lagebericht als lesbarer Text (nur vorhandene Daten). */
     render(o: Awaited<ReturnType<SituationService['overview']>>, note?: string | null): string;
-    createReport(actor: Actor, note?: string | null): Promise<{
+    /** Status für das Dashboard: eingerichtet? letzte Einschätzung? (löst nie einen KI-Aufruf aus) */
+    aiState(): {
+        running: boolean;
+        briefing: SituationAiBriefing | null;
+        available: boolean;
+        reason: string | null;
+        model: string;
+        usedToday: number;
+        dailyLimit: number;
+    };
+    /**
+     * KI-Einschätzung der aktuellen Lage. Eine frische Einschätzung (< 2 Min.) wird wiederverwendet; gleichzeitige Anfragen
+     * teilen sich einen Aufruf. Übermittelt werden nur Lagedaten ohne Namen von Beamten.
+     */
+    aiBriefing(actor: Actor, opts?: {
+        force?: boolean;
+    }): Promise<SituationAiBriefing & {
+        reused: boolean;
+    }>;
+    createReport(actor: Actor, note?: string | null, withAi?: boolean): Promise<{
         id: string;
         number: string;
         createdAt: Date;

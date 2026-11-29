@@ -6,6 +6,7 @@ import { CadService, type CadActor } from './cad.service';
 import { CadTabletService } from './cad-tablet.service';
 import { CadHandoverService } from './cad-handover.service';
 import { CadStatsService } from './cad-stats.service';
+import { CadAiService } from './cad-ai.service';
 import { CadConfigService } from './cad-config.service';
 import { ErlcService, erlcServerInput } from './erlc.service';
 import { ErlcSyncService } from './erlc-sync.service';
@@ -285,7 +286,8 @@ export declare class CadController {
     private readonly handover;
     private readonly statsSvc;
     private readonly erlc;
-    constructor(s: CadService, tablet: CadTabletService, cfg: CadConfigService, perms: PermissionService, handover: CadHandoverService, statsSvc: CadStatsService, erlc: ErlcService);
+    private readonly ai;
+    constructor(s: CadService, tablet: CadTabletService, cfg: CadConfigService, perms: PermissionService, handover: CadHandoverService, statsSvc: CadStatsService, erlc: ErlcService, ai: CadAiService);
     config(): Promise<import("@enrp/shared").CadConfig>;
     saveConfig(a: Actor, b: Record<string, unknown>): Promise<import("@enrp/shared").CadConfig>;
     /** Spieler-Positionen mit gemeldeter PLZ – zum Prüfen, ob die Positionen genau zur Karte passen. */
@@ -827,6 +829,19 @@ export declare class CadController {
         requiredUnits: string | null;
         restrictRoleIds: string[];
     }>;
+    /** KI-Einsatzassistent: Status (ohne KI-Aufruf) und Vorschlag für einen Einsatz – ändert selbst nichts. */
+    aiState(): {
+        available: boolean;
+        reason: string | null;
+        model: string;
+        usedToday: number;
+        dailyLimit: number;
+    };
+    aiSuggest(a: CadActor & {
+        roles: string[];
+    }, id: string, b: {
+        force?: boolean;
+    }): Promise<import("./cad-ai.service").CadAiSuggestion>;
     createIncident(a: CadActor, b: z.infer<typeof incidentBody>): Promise<{
         number: string;
         serverId: string | null;
