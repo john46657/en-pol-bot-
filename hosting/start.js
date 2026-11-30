@@ -160,7 +160,7 @@ if (process.env.DISCORD_TOKEN) {
   const botApi = process.env.NEXUS_BOT_API_URL || `http://127.0.0.1:${process.env.PORT}`;
   if (process.env.API_URL && process.env.API_URL !== botApi) log(`Hinweis: API_URL=${process.env.API_URL} wird für den Bot ignoriert, er nutzt ${botApi} (zum Überschreiben NEXUS_BOT_API_URL setzen).`);
   log('Starte Discord-Bot …');
-  start('Bot', 'bot/dist/index.js', { API_URL: botApi }, true);
+  start('Bot', 'bot/dist/index.js', { API_URL: botApi, NEXUS_SUPERVISED: '1' }, true); // NEXUS_SUPERVISED: Bot weiß, dass er nach einem Neustart-Auftrag wieder gestartet wird
 } else {
   log('Discord-Bot nicht gestartet (DISCORD_TOKEN nicht gesetzt).');
 }

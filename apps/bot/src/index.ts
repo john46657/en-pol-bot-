@@ -19,6 +19,7 @@ import { guildIds, loadConfig, loadDotEnv } from './config';
 import { errorReply, type ButtonSpec, type EmbedData, type ModalSpec, type Reply, type SelectSpec } from './format';
 import { createLive } from './live';
 import { startOutboxLoop } from './outbox';
+import { startOwnerReporter, type FeedSource } from './owner-report';
 import type { DiscordConfig, Platform } from './platform';
 import { robloxCheck, robloxLookup } from './roblox';
 import { createWelcome, type MemberEvent } from './welcome';
@@ -419,6 +420,8 @@ const botProfile: BotProfileActions = {
 };
 /** Zuletzt gesetzter Status – nach einer neuen Verbindung wieder setzen. */
 let currentPresence: SavedPresence | null = null;
+/** Owner-Bereich im Dashboard: Live-Feed + Bot-Status (startet mit dem Bot). */
+let ownerFeed: ReturnType<typeof startOwnerReporter> | null = null;
 
 const DENIED = errorReply('Die Rechteprüfung ist fehlgeschlagen – Aktion aus Sicherheitsgründen abgelehnt. Bitte erneut versuchen.');
 /** Modul eines Buttons/Menüs (Präfix) – für ausgeblendete Module im Bot. */
@@ -692,7 +695,7 @@ function wire(c: Client) {
 
   // Direktnachrichten: Antworten auf Bewerbungsfragen (Bewerbung bei EN Polizei und Qualifikationen)
   c.on('messageCreate', (m: Message) => {
-    if (m.inGuild()) { void tickets.onMessage(m); return; } // Verlauf der Support-Tickets
+    if (m.inGuild()) { ownerFeed?.push(m as unknown as FeedSource); void tickets.onMessage(m); return; } // Verlauf der Support-Tickets
     if (m.author.bot) return;
     void handleDirectMessage({ userId: m.author.id, userName: m.author.username, content: m.content, api, sendDm: (u, msg) => platform.sendDm(u, msg), robloxLookup: (n) => robloxLookup(n), robloxCheck: (n) => robloxCheck(n) })
       .catch((e) => console.error('direct message handling failed:', e instanceof Error ? e.message : e));
@@ -777,6 +780,12 @@ function wireReady(client0: Client) {
   c.on('guildCreate', (g) => { console.log(`added to server ${g.name}`); void register(g.id, g.name); });
   // Teamliste und Voice-Widget im Dashboard (alle 5 s und bei Änderungen)
   const presence = startPresenceReporter(() => client, api, { members: intents.members, presences: intents.presences });
+  ownerFeed?.stop();
+  ownerFeed = startOwnerReporter(api, () => ({
+    ready: client.isReady(), tag: client.user?.tag ?? null, id: client.user?.id ?? null, avatar: client.user?.displayAvatarURL({ size: 128 }) ?? null,
+    wsPing: Math.round(client.ws.ping), uptimeSec: Math.round(process.uptime()), guilds: client.guilds.cache.size, intents: { ...intents },
+    presence: currentPresence, memoryMb: Math.round(process.memoryUsage().rss / 1048576), node: process.version, standalone: process.env.NEXUS_SUPERVISED !== '1',
+  }));
   startOutboxLoop(api, async (channelId, embeds, buttons, opts) => {
     const ch = await client.channels.fetch(channelId);
     if (!ch?.isSendable()) throw new Error(`channel ${channelId} is not a text channel the bot can post in`);
@@ -879,6 +888,20 @@ function wireReady(client0: Client) {
       if (type === 'mb.fetch') {
         // Embed Builder: Nachricht per Link laden (nur lesen; ob sie bearbeitet werden darf, entscheidet die API)
         await runMbFetch(api, String(p.id ?? ''), mbFetchDiscord(client));
+        return true;
+      }
+      if (type === 'bot.owner.presence') {
+        // Owner-Bereich: Status-Text setzen (wie /botprofil status) und für Neustarts merken
+        const next = { status: p.status, activity: p.activity, text: typeof p.text === 'string' ? p.text : null, url: typeof p.url === 'string' ? p.url : null } as SavedPresence;
+        await botProfile.setPresence(next);
+        await botProfile.savePresence(next);
+        ownerFeed?.sendStatus();
+        return true;
+      }
+      if (type === 'bot.owner.restart') {
+        // erst quittieren lassen (sonst käme der Auftrag nach dem Neustart wieder), dann sauber beenden
+        console.log('owner: restart requested from the dashboard');
+        setTimeout(() => void client.destroy().finally(() => process.exit(0)), 3_000).unref();
         return true;
       }
       if (type === 'bot.radio.rolesync') { await radioRoles.full(typeof p.guildId === 'string' ? p.guildId : undefined); return true; }

@@ -34,7 +34,11 @@ const Shifts = lazy(() => import('./pages/admin/Shifts').then((m) => ({ default:
 const Warnings = lazy(() => import('./pages/hr/Warnings').then((m) => ({ default: m.Warnings })));
 const Backups = lazy(() => import('./pages/admin/Backups').then((m) => ({ default: m.Backups })));
 const SystemStatus = lazy(() => import('./pages/admin/SystemStatus').then((m) => ({ default: m.SystemStatus })));
-const OwnerMonitor = lazy(() => import('./pages/admin/OwnerMonitor').then((m) => ({ default: m.OwnerMonitor })));
+const OwnerArea = lazy(() => import('./pages/owner/OwnerArea').then((m) => ({ default: m.OwnerArea })));
+const OwnerChannels = lazy(() => import('./pages/owner/Channels').then((m) => ({ default: m.OwnerChannels })));
+const OwnerFeed = lazy(() => import('./pages/owner/Feed').then((m) => ({ default: m.OwnerFeed })));
+const OwnerServers = lazy(() => import('./pages/owner/Servers').then((m) => ({ default: m.OwnerServers })));
+const OwnerBot = lazy(() => import('./pages/owner/BotControl').then((m) => ({ default: m.OwnerBot })));
 const Logging = lazy(() => import('./pages/admin/Logging').then((m) => ({ default: m.Logging })));
 const ServerLinks = lazy(() => import('./pages/admin/ServerLinks').then((m) => ({ default: m.ServerLinks })));
 const MultiServer = lazy(() => import('./pages/admin/MultiServer').then((m) => ({ default: m.MultiServer })));
@@ -191,6 +195,14 @@ export function App() {
         <Route path="/nutzungsbedingungen" element={<Terms />} />
         {/* Online-Transkript: eigene Seite (auch für Ticket-Ersteller ohne Team-Rechte); Zugriff prüft das System bei jedem Abruf */}
         <Route path="/transcript/:ref" element={<Guard><TranscriptView /></Guard>} />
+        {/* Owner-Bereich: eigenes Layout außerhalb des Dashboards, nur für den Bot-Owner */}
+        <Route path="/owner" element={<Guard><OwnerArea /></Guard>}>
+          <Route index element={<Navigate to="channels" replace />} />
+          <Route path="channels" element={<OwnerChannels />} />
+          <Route path="feed" element={<OwnerFeed />} />
+          <Route path="servers" element={<OwnerServers />} />
+          <Route path="bot" element={<OwnerBot />} />
+        </Route>
         <Route element={<Guard><AppShell /></Guard>}>
           {/* Polizei-MDT und CAD-Leitstelle: Bereiche im gemeinsamen Rahmen, Unterseiten als Reiter */}
           <Route path="mdt" element={<Guard perm="dashboard.view"><MdtShell /></Guard>}>
@@ -304,7 +316,6 @@ export function App() {
           <Route path="admin/multi-server" element={<Guard perm="servers.view" area="dashboard.settings.view"><MultiServer /></Guard>} />
           <Route path="admin/backups" element={<Guard perm="backup.view|settings.manage" area="dashboard.settings.view"><Backups /></Guard>} />
           <Route path="admin/system" element={<Guard perm="settings.view" area="dashboard.settings.view"><SystemStatus /></Guard>} />
-          <Route path="owner" element={<Guard perm="dashboard.view"><OwnerMonitor /></Guard>} />
           <Route path="admin/integrations" element={<Guard perm="integrations.view"><SystemStatusPage /></Guard>} />
           <Route path="situation" element={<Guard perm="situation.view"><SituationPage /></Guard>} />
           <Route path="cases" element={<Guard perm="cases.view"><CasesPage /></Guard>} />

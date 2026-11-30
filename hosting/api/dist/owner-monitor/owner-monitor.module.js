@@ -9,11 +9,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.OwnerMonitorModule = void 0;
 const common_1 = require("@nestjs/common");
 const owner_monitor_controller_1 = require("./owner-monitor.controller");
+const owner_live_service_1 = require("./owner-live.service");
 const owner_monitor_service_1 = require("./owner-monitor.service");
 let OwnerMonitorModule = class OwnerMonitorModule {
 };
 exports.OwnerMonitorModule = OwnerMonitorModule;
 exports.OwnerMonitorModule = OwnerMonitorModule = __decorate([
-    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController], providers: [owner_monitor_service_1.OwnerMonitorService] })
+    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService] })
 ], OwnerMonitorModule);
 //# sourceMappingURL=owner-monitor.module.js.map

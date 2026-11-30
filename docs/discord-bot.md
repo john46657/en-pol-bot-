@@ -223,13 +223,20 @@ Auf der Login-Seite erscheint **„Mit Discord anmelden“**, sobald `DISCORD_CL
 - **Team-Rolle fürs MDT:** Unter *Settings → Sign in with Discord → Team role* eine oder mehrere Discord-Rollen-IDs eintragen. Dann kommt nur ins MDT/Dashboard, wer eine davon auf dem Server hat (geprüft bei jeder Anmeldung; Login-Seite: „Dir fehlt die Team-Rolle“). Leer = jedes Server-Mitglied. Welche Rechte jemand bekommt, steuert weiterhin *Discord role → system role*.
 - **Nicht aussperren:** Deine Discord-ID gehört in `ADMIN_DISCORD_IDS` – diese Konten sind beim Discord-Login immer *System Administrator* (auch ohne Server-Mitgliedschaft). **Notfall-Zugang:** `PASSWORD_LOGIN=true` setzen und neu starten, dann ist der Passwort-Login (z. B. `admin`) wieder da. Passwort vergessen: zusätzlich `ADMIN_PASSWORD=<neu>` + `ADMIN_PASSWORD_RESET=true` (siehe [hosting-bot-hosting.md](hosting-bot-hosting.md)).
 
-## Owner-Seite: alle Kanäle und Nachrichten (nur Bot-Owner)
+## Owner-Bereich (nur Bot-Owner)
 
-Dashboard → *Verwaltung → Owner – Kanäle* (`/owner`). Links alle Server des Bots mit ihren Text-, Sprach- und Thread-Kanälen, rechts die Nachrichten des gewählten Kanals (Autor, Zeit, Antworten, Anhänge/Bilder, Embeds). Aktualisiert sich live alle 5 Sekunden (pausierbar), ältere Nachrichten lassen sich nachladen.
+Eigener Bereich mit eigenem Layout unter `/owner` – nicht im Dashboard-Menü. Rein kommst du über den **Owner-Button** (Krone) oben rechts im Dashboard, den nur der Bot-Owner sieht.
 
-- **Nur der Bot-Owner** sieht den Menüpunkt und kommt an die Daten – auch Systemadministratoren nicht. Geprüft wird bei jedem Abruf in der API: Das per Discord verknüpfte Konto muss der Besitzer der Bot-Anwendung sein (Discord Developer Portal; bei einem Team dessen Besitzer). Fest vorgeben geht mit `BOT_OWNER_ID=<deine Discord-ID>` in der `.env` der API. Für alle anderen antwortet die API mit „nicht gefunden“.
-- Nachrichten werden **nicht gespeichert**, sondern bei jedem Abruf mit `DISCORD_TOKEN` direkt bei Discord gelesen. Nur Kanäle der Server, die der Bot meldet. Es gibt bewusst keinen Audit-Eintrag – andere Admins sehen nicht, dass oder welche Kanäle du ansiehst.
-- Voraussetzungen: Der Bot braucht in den Kanälen „Kanal ansehen“ + „Nachrichtenverlauf lesen“ (sonst gibt es einen klaren Hinweis), und im Developer Portal muss der **Message Content Intent** an sein – ohne ihn kommen die Texte leer an (die Seite weist darauf hin).
+| Reiter | Was |
+|---|---|
+| **Kanäle** | Alle Server des Bots mit Text-, Sprach- und Thread-Kanälen; Nachrichten des gewählten Kanals live (alle 5 s, pausierbar, ältere nachladbar) mit Autor, Antworten, Anhängen/Bildern, Embeds. Unten **als Bot schreiben** (Enter = senden, „Antworten“ an einer Nachricht; `@everyone`/`@here` pingen nur nach ausdrücklichem Häkchen). |
+| **Live-Feed** | Jede neue Nachricht aus allen Kanälen aller Server in einem Stream (alle 2 s), filterbar nach Server/Text/Name, Bots ausblendbar; Klick auf den Kanal öffnet ihn unter „Kanäle“. |
+| **Server** | Alle Server mit Mitgliederzahl, online, Text-/Sprachkanälen, Rollen, Boost-Stufe, Kanälen ohne Bot-Zugriff; Einladungslink des Bots. |
+| **Bot** | Online/offline, Ping, Laufzeit, Arbeitsspeicher, Intents; **Status-Text** setzen (bleibt nach Neustarts); **Bot neu starten** (im Hosting-Paket startet er nach ~10 s von selbst neu). |
+
+- **Nur der Bot-Owner** – auch Systemadministratoren nicht. Geprüft wird bei jedem Abruf in der API: Das per Discord verknüpfte Konto muss der Besitzer der Bot-Anwendung sein (Discord Developer Portal; bei einem Team dessen Besitzer). Fest vorgeben geht mit `BOT_OWNER_ID=<deine Discord-ID>` in der `.env` der API. Für alle anderen antwortet die API mit „nicht gefunden“, die Seite leitet zum Dashboard um.
+- **Nichts wird gespeichert:** Kanal-Nachrichten liest die API bei jedem Abruf mit `DISCORD_TOKEN` direkt bei Discord; den Live-Feed und den Bot-Status meldet der Bot, die API hält sie nur im Arbeitsspeicher (nach einem API-Neustart ist der Feed leer). Es gibt bewusst keinen Audit-Eintrag – andere Admins sehen nicht, was du dir ansiehst.
+- Voraussetzungen: Der Bot braucht „Kanal ansehen“, „Nachrichtenverlauf lesen“ und zum Schreiben „Nachrichten senden“; im Developer Portal muss der **Message Content Intent** an sein – ohne ihn kommen Texte leer an (die Seite weist darauf hin). Live-Feed, Bot-Status und Status-Text/Neustart brauchen die neue Bot-Version.
 
 ## Neu: Discord-Nachrichten aus dem Dashboard
 

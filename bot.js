@@ -87674,6 +87674,68 @@ function startOutboxLoop(api2, send, seconds, log = console.log, dm, grantRole, 
   return () => clearInterval(timer);
 }
 
+// apps/bot/src/owner-report.ts
+function feedReport(m) {
+  if (!m.guild) return null;
+  return {
+    id: m.id,
+    guildId: m.guild.id,
+    guildName: m.guild.name.slice(0, 100),
+    channelId: m.channel.id,
+    channelName: (m.channel.name ?? m.channel.id).slice(0, 100),
+    authorId: m.author.id,
+    authorName: (m.member?.displayName ?? m.author.username).slice(0, 100),
+    authorAvatar: m.author.displayAvatarURL({ size: 64 }) ?? null,
+    bot: m.author.bot,
+    content: m.content.slice(0, 2e3),
+    attachments: Math.min(m.attachments.size, 100),
+    embeds: Math.min(m.embeds.length, 100),
+    createdAt: m.createdAt.toISOString()
+  };
+}
+function startOwnerReporter(api2, status3, log = console.log, timers = { flushMs: 2e3, statusMs: 3e4 }) {
+  let queue = [];
+  let busy = false;
+  let warned = false;
+  const flush = async () => {
+    if (busy || !queue.length) return;
+    busy = true;
+    const batch = queue.slice(0, 200);
+    try {
+      await api2.service("PUT", "/bot/owner/feed", { messages: batch });
+      queue = queue.slice(batch.length);
+      warned = false;
+    } catch (e) {
+      if (!warned) log(`owner feed: report failed (${e instanceof Error ? e.message : e})`);
+      warned = true;
+      queue = queue.slice(-200);
+    } finally {
+      busy = false;
+    }
+  };
+  const sendStatus = () => void api2.service("PUT", "/bot/owner/status", status3()).catch(() => void 0);
+  const a = setInterval(() => void flush(), timers.flushMs);
+  a.unref?.();
+  const b2 = setInterval(sendStatus, timers.statusMs);
+  b2.unref?.();
+  setTimeout(sendStatus, 3e3).unref?.();
+  return {
+    push(m) {
+      const r = feedReport(m);
+      if (r) {
+        queue.push(r);
+        if (queue.length > 400) queue = queue.slice(-200);
+      }
+    },
+    flush,
+    sendStatus,
+    stop() {
+      clearInterval(a);
+      clearInterval(b2);
+    }
+  };
+}
+
 // apps/bot/src/roblox.ts
 async function robloxLookup(username, doFetch = fetch) {
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return null;
@@ -88701,6 +88763,7 @@ var botProfile = {
   savePresence: (p) => botState.put(PRESENCE_KEY, p)
 };
 var currentPresence = null;
+var ownerFeed = null;
 var DENIED = errorReply("Die Rechtepr\xFCfung ist fehlgeschlagen \u2013 Aktion aus Sicherheitsgr\xFCnden abgelehnt. Bitte erneut versuchen.");
 var INTERACTION_MODULES = { duty: "shift_logs", shift: "shift_logs", leave: "personnel", trn: "personnel", exam: "personnel", quali: "applications", support: "support", tk: "support", cad: "cad", rwreq: "communication", drep: "reports" };
 async function preflight(guildId, userId, key4, module2) {
@@ -88995,6 +89058,7 @@ function wire(c) {
   });
   c.on("messageCreate", (m) => {
     if (m.inGuild()) {
+      ownerFeed?.push(m);
       void tickets.onMessage(m);
       return;
     }
@@ -89085,6 +89149,21 @@ function wireReady(client0) {
       void register(g.id, g.name);
     });
     const presence = startPresenceReporter(() => client, api, { members: intents.members, presences: intents.presences });
+    ownerFeed?.stop();
+    ownerFeed = startOwnerReporter(api, () => ({
+      ready: client.isReady(),
+      tag: client.user?.tag ?? null,
+      id: client.user?.id ?? null,
+      avatar: client.user?.displayAvatarURL({ size: 128 }) ?? null,
+      wsPing: Math.round(client.ws.ping),
+      uptimeSec: Math.round(process.uptime()),
+      guilds: client.guilds.cache.size,
+      intents: { ...intents },
+      presence: currentPresence,
+      memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+      node: process.version,
+      standalone: process.env.NEXUS_SUPERVISED !== "1"
+    }));
     startOutboxLoop(
       api,
       async (channelId, embeds, buttons, opts) => {
@@ -89197,6 +89276,18 @@ function wireReady(client0) {
         }
         if (type === "mb.fetch") {
           await runMbFetch(api, String(p.id ?? ""), mbFetchDiscord(client));
+          return true;
+        }
+        if (type === "bot.owner.presence") {
+          const next = { status: p.status, activity: p.activity, text: typeof p.text === "string" ? p.text : null, url: typeof p.url === "string" ? p.url : null };
+          await botProfile.setPresence(next);
+          await botProfile.savePresence(next);
+          ownerFeed?.sendStatus();
+          return true;
+        }
+        if (type === "bot.owner.restart") {
+          console.log("owner: restart requested from the dashboard");
+          setTimeout(() => void client.destroy().finally(() => process.exit(0)), 3e3).unref();
           return true;
         }
         if (type === "bot.radio.rolesync") {
