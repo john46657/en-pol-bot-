@@ -17,6 +17,7 @@ import { SaveStatus } from './SaveStatus';
 import { DangerPill, DutyButton } from './StatusBar';
 import { Toasts } from './Toasts';
 import { ConfirmHost } from './ui';
+import { useIsBotOwner } from '../lib/owner';
 
 /** Leitstelle und MDT bringen eigene Reiter mit (siehe CadLayout/MdtShell) – dort keine zweite Reiterleiste. */
 const ownTabs = (path: string) => /^\/(cad|mdt)(\/|$)/.test(path);
@@ -39,7 +40,8 @@ export function AppShell() {
   // Seitenwechsel: offene Änderungen sofort senden (sie liegen ohnehin schon lokal vor)
   useEffect(() => { void flush(); }, [loc.pathname]);
   useActivityHeartbeat(!!user && can('team.view'));
-  const items = NAV.filter((n) => visible(n, can));
+  const botOwner = !!useIsBotOwner(!!user);
+  const items = NAV.filter((n) => visible(n, can, botOwner));
   const L = (t: string) => tr(t, prefs.language);
   const favs = [...new Set(prefs.favorites.map((p) => navFor(items, p)).filter((i): i is NavItem => !!i))];
   // Favoriten können noch alte Pfade enthalten (z. B. /teamlist) – sie zählen für den zusammengefassten Menüpunkt

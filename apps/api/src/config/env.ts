@@ -35,6 +35,8 @@ const schema = z.object({
   DISCORD_GUILD_ID: z.string().optional(),
   /** Discord-IDs (Komma), die beim Discord-Login immer „System Administrator“ sind – damit sich der Besitzer nicht aussperrt. */
   ADMIN_DISCORD_IDS: z.string().optional(),
+  /** Owner-Seite (alle Kanäle + Nachrichten): NUR diese Discord-ID. Leer = Besitzer der Bot-Anwendung laut Discord. */
+  BOT_OWNER_ID: z.string().regex(/^\d{15,25}$/).optional(),
   /** Schlüssel für die Verschlüsselung der ER:LC-Server-Keys (mind. 32 Zeichen). Leer = abgeleitet aus SESSION_SECRET. */
   ERLC_SECRET_KEY: z.string().min(32).optional(),
   /** Backup-Center: Schlüssel für die Verschlüsselung der Daten-Backups (64 Hex-Zeichen = 256 Bit). Leer = Backups unverschlüsselt (wird im Backup-Center deutlich angezeigt). */

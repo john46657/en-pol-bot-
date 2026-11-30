@@ -33,6 +33,7 @@ import { ApplicationBansModule } from './application-bans/application-bans.modul
 import { AcademyModule } from './academy/academy.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SystemStatusModule } from './system-status/system-status.module';
+import { OwnerMonitorModule } from './owner-monitor/owner-monitor.module';
 import { SearchModule } from './search/search.module';
 import { CommunicationModule } from './communication/communication.module';
 import { AnalyticsModule } from './analytics/analytics.module';
@@ -86,7 +87,7 @@ import { ForecastModule } from './forecast/forecast.module';
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: process.env.NODE_ENV === 'test' ? 10_000 : loadEnv().RATE_LIMIT }], errorMessage: 'Zu viele Anfragen – bitte kurz warten.' }),
     DiscoveryModule, PrismaModule, AuthzModule, AuditModule, AuthModule, UsersModule, HelpModule, OrgModule, PersonsModule, VehiclesModule, TicketsModule,
     DispatchModule, ReportsModule, ComplaintsModule, WantedModule,
-    PersonnelModule, DutyModule, RemindersModule, ApplicationsModule, ApplicationBansModule, AcademyModule, NotificationsModule, SearchModule, CommunicationModule, AnalyticsModule, RealtimeModule, AdminModule, ExportModule, MediaModule, StudioModule, DiscordModule, DangerModule, RadioModule, SekModule, QualificationsModule, SupportTicketsModule, LeaveModule, RosterModule, MeModule, RadioCodesModule, TeamChanceModule, CadModule, MdtModule, FleetModule, LocksModule, WorkflowsModule, WelcomeModule, VoiceSupportModule, EmbedsModule, MessageBuilderModule, ServerLinksModule, MultiServerModule, MultiServerRestoreModule, LoggingModule, BackupModule, VerificationModule, PanelsModule, DutyReportsModule, HrModule, ShiftPlanModule, CalendarModule, AnnouncementsModule, DocumentsModule, WorkspaceModule, SystemStatusModule,
+    PersonnelModule, DutyModule, RemindersModule, ApplicationsModule, ApplicationBansModule, AcademyModule, NotificationsModule, SearchModule, CommunicationModule, AnalyticsModule, RealtimeModule, AdminModule, ExportModule, MediaModule, StudioModule, DiscordModule, DangerModule, RadioModule, SekModule, QualificationsModule, SupportTicketsModule, LeaveModule, RosterModule, MeModule, RadioCodesModule, TeamChanceModule, CadModule, MdtModule, FleetModule, LocksModule, WorkflowsModule, WelcomeModule, VoiceSupportModule, EmbedsModule, MessageBuilderModule, ServerLinksModule, MultiServerModule, MultiServerRestoreModule, LoggingModule, BackupModule, VerificationModule, PanelsModule, DutyReportsModule, HrModule, ShiftPlanModule, CalendarModule, AnnouncementsModule, DocumentsModule, WorkspaceModule, SystemStatusModule, OwnerMonitorModule,
     IntegrationsModule, QualityModule, CasesModule, SituationModule, ForecastModule,
   ],
   controllers: [HealthController, AuditController],

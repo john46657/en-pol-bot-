@@ -223,6 +223,14 @@ Auf der Login-Seite erscheint **„Mit Discord anmelden“**, sobald `DISCORD_CL
 - **Team-Rolle fürs MDT:** Unter *Settings → Sign in with Discord → Team role* eine oder mehrere Discord-Rollen-IDs eintragen. Dann kommt nur ins MDT/Dashboard, wer eine davon auf dem Server hat (geprüft bei jeder Anmeldung; Login-Seite: „Dir fehlt die Team-Rolle“). Leer = jedes Server-Mitglied. Welche Rechte jemand bekommt, steuert weiterhin *Discord role → system role*.
 - **Nicht aussperren:** Deine Discord-ID gehört in `ADMIN_DISCORD_IDS` – diese Konten sind beim Discord-Login immer *System Administrator* (auch ohne Server-Mitgliedschaft). **Notfall-Zugang:** `PASSWORD_LOGIN=true` setzen und neu starten, dann ist der Passwort-Login (z. B. `admin`) wieder da. Passwort vergessen: zusätzlich `ADMIN_PASSWORD=<neu>` + `ADMIN_PASSWORD_RESET=true` (siehe [hosting-bot-hosting.md](hosting-bot-hosting.md)).
 
+## Owner-Seite: alle Kanäle und Nachrichten (nur Bot-Owner)
+
+Dashboard → *Verwaltung → Owner – Kanäle* (`/owner`). Links alle Server des Bots mit ihren Text-, Sprach- und Thread-Kanälen, rechts die Nachrichten des gewählten Kanals (Autor, Zeit, Antworten, Anhänge/Bilder, Embeds). Aktualisiert sich live alle 5 Sekunden (pausierbar), ältere Nachrichten lassen sich nachladen.
+
+- **Nur der Bot-Owner** sieht den Menüpunkt und kommt an die Daten – auch Systemadministratoren nicht. Geprüft wird bei jedem Abruf in der API: Das per Discord verknüpfte Konto muss der Besitzer der Bot-Anwendung sein (Discord Developer Portal; bei einem Team dessen Besitzer). Fest vorgeben geht mit `BOT_OWNER_ID=<deine Discord-ID>` in der `.env` der API. Für alle anderen antwortet die API mit „nicht gefunden“.
+- Nachrichten werden **nicht gespeichert**, sondern bei jedem Abruf mit `DISCORD_TOKEN` direkt bei Discord gelesen. Nur Kanäle der Server, die der Bot meldet. Das Öffnen eines Kanals steht im Audit-Log (`owner.channel.view`).
+- Voraussetzungen: Der Bot braucht in den Kanälen „Kanal ansehen“ + „Nachrichtenverlauf lesen“ (sonst gibt es einen klaren Hinweis), und im Developer Portal muss der **Message Content Intent** an sein – ohne ihn kommen die Texte leer an (die Seite weist darauf hin).
+
 ## Neu: Discord-Nachrichten aus dem Dashboard
 
 - **Funk-Codes** (`/radio-codes` → „In Discord senden“): Liste je Kategorie als Embed; bei Änderungen automatisch aktualisiert (abschaltbar).
