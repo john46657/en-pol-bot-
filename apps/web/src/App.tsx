@@ -42,6 +42,9 @@ const OwnerBot = lazy(() => import('./pages/owner/BotControl').then((m) => ({ de
 const OwnerMembers = lazy(() => import('./pages/owner/Members').then((m) => ({ default: m.OwnerMembers })));
 const OwnerStats = lazy(() => import('./pages/owner/Stats').then((m) => ({ default: m.OwnerStats })));
 const OwnerConsole = lazy(() => import('./pages/owner/Console').then((m) => ({ default: m.OwnerConsole })));
+const OwnerAlerts = lazy(() => import('./pages/owner/Alerts').then((m) => ({ default: m.OwnerAlerts })));
+const OwnerSend = lazy(() => import('./pages/owner/Send').then((m) => ({ default: m.OwnerSend })));
+const OwnerStructure = lazy(() => import('./pages/owner/Structure').then((m) => ({ default: m.OwnerStructure })));
 const Logging = lazy(() => import('./pages/admin/Logging').then((m) => ({ default: m.Logging })));
 const ServerLinks = lazy(() => import('./pages/admin/ServerLinks').then((m) => ({ default: m.ServerLinks })));
 const MultiServer = lazy(() => import('./pages/admin/MultiServer').then((m) => ({ default: m.MultiServer })));
@@ -208,6 +211,9 @@ export function App() {
           <Route path="members" element={<OwnerMembers />} />
           <Route path="stats" element={<OwnerStats />} />
           <Route path="console" element={<OwnerConsole />} />
+          <Route path="alerts" element={<OwnerAlerts />} />
+          <Route path="send" element={<OwnerSend />} />
+          <Route path="structure" element={<OwnerStructure />} />
         </Route>
         <Route element={<Guard><AppShell /></Guard>}>
           {/* Polizei-MDT und CAD-Leitstelle: Bereiche im gemeinsamen Rahmen, Unterseiten als Reiter */}

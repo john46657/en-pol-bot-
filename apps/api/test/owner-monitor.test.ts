@@ -15,6 +15,9 @@ const discordCalls: string[] = [];
 const calls: { method: string; url: string; body: unknown; reason?: string }[] = [];
 const ROLE = '888888888888888899';
 const GUILD_OWNER = '222222222222222222';
+const NEW_CH = '888888888888888877';
+const FOREIGN_CH = '888888888888888866';
+const snow = (msAgo: number) => String((BigInt(Date.now() - msAgo - 1420070400000) << 22n));
 const posted: { url: string; body: Record<string, unknown> }[] = [];
 const BOT_TOKEN = 'owner-test-bot-token-0123456789abcdef';
 const bot = { Authorization: `Bot ${BOT_TOKEN}` };
@@ -37,6 +40,12 @@ beforeAll(async () => {
     // Nachrichten verwalten + Moderation: Aufruf merken, Erfolg melden (außer bekannten Fehlerfällen)
     const method = init?.method ?? 'GET';
     if (method !== 'GET' || /\/(members|bans)/.test(url)) calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) as unknown : undefined, reason: (init?.headers as Record<string, string> | undefined)?.['x-audit-log-reason'] });
+    if (url.endsWith(`/guilds/${GUILD}/channels`) && method === 'GET') return json(200, [{ id: '888888888888888880', name: 'Allgemein', type: 4, parent_id: null, position: 0 }, { id: CH, name: 'chat', type: 0, parent_id: '888888888888888880', position: 1, topic: 'Plaudern', rate_limit_per_user: 10 }]);
+    if (url.endsWith(`/guilds/${GUILD}/roles`) && method === 'GET') return json(200, [{ id: GUILD, name: '@everyone', color: 0, position: 0, hoist: false, mentionable: false, managed: false }, { id: ROLE, name: 'Polizei', color: 255, position: 2, hoist: true, mentionable: false, managed: false }]);
+    if (url.endsWith(`/guilds/${GUILD}/channels`) && method === 'POST') { calls.push({ method, url, body: JSON.parse(String(init!.body)) }); return json(201, { id: '888888888888888870', name: 'neu' }); }
+    if (url.endsWith(`/guilds/${GUILD}/roles`) && method === 'POST') { calls.push({ method, url, body: JSON.parse(String(init!.body)) }); return json(200, { id: '888888888888888871', name: 'Neue Rolle' }); }
+    if (/\/channels\/\d+$/.test(url) && method === 'GET') { const id = url.split('/').pop()!; return id === NEW_CH ? json(200, { id, name: 'frisch', type: 0, guild_id: GUILD }) : id === CH ? json(200, { id, name: 'chat', type: 0, guild_id: GUILD }) : id === FOREIGN_CH ? json(200, { id, name: 'fremd', type: 0, guild_id: '123123123123123999' }) : json(404, {}); }
+    if (url.includes(`/channels/${NEW_CH}/messages`) && method === 'POST') { posted.push({ url, body: JSON.parse(String(init!.body)) as Record<string, unknown> }); return json(200, { id: '1' }); }
     if (url.includes('/members/search')) return json(200, [{ user: { id: OTHER, username: 'max', global_name: 'Max' }, nick: 'Maxi', roles: [ROLE], joined_at: '2026-01-01T00:00:00Z' }]);
     if (url.endsWith(`/guilds/${GUILD}/members/${OTHER}`) && method === 'GET') return json(200, { user: { id: OTHER, username: 'max' }, roles: [ROLE], joined_at: '2026-01-01T00:00:00Z', communication_disabled_until: null });
     if (url.endsWith(`/guilds/${GUILD}/bans?limit=200`)) return json(200, [{ user: { id: '555555555555555555', username: 'troll' }, reason: 'Spam' }]);
@@ -90,7 +99,9 @@ describe('Owner-Seite: nur der Bot-Owner', () => {
     expect(denied.body.message).toContain('geheim');
     discordCalls.length = 0;
     expect((await agent.get('/api/v1/owner/channels/111111111111111111/messages')).status).toBe(404);
-    expect(discordCalls.some((u) => u.includes('/channels/111111111111111111'))).toBe(false);
+    expect((await agent.get(`/api/v1/owner/channels/${FOREIGN_CH}/messages`)).status).toBe(404); // Kanal eines fremden Servers
+    // höchstens nachgeschlagen, zu welchem Server ein Kanal gehört – Nachrichten fremder Kanäle werden nie gelesen
+    expect(discordCalls.some((u) => /\/channels\/(111111111111111111|888888888888888866)\/messages/.test(u))).toBe(false);
   });
 
   it('als Bot schreiben: Text, Antwort, @everyone nur ausdrücklich; fehlende Rechte verständlich', async () => {
@@ -211,15 +222,89 @@ describe('Owner-Seite: nur der Bot-Owner', () => {
     expect((await agent.get('/api/v1/owner/logs').query({ source: 'bot', level: 'error' })).body.lines).toHaveLength(1);
   });
 
+  it('Struktur: Kanäle und Rollen lesen, anlegen, ändern, löschen; @everyone und fremde Kanäle gesperrt', async () => {
+    const { agent } = await login(app, 'om_owner');
+    const base = `/api/v1/owner/guilds/${GUILD}`;
+    const st = await agent.get(`${base}/structure`).expect(200);
+    expect(st.body.channels).toEqual([expect.objectContaining({ name: 'Allgemein', kind: 'category' }), expect.objectContaining({ id: CH, kind: 'text', topic: 'Plaudern', slowmode: 10 })]);
+    expect(st.body.roles.map((r: { name: string }) => r.name)).toEqual(['Polizei']); // ohne @everyone
+    calls.length = 0;
+    await agent.post(`${base}/channels`).send({ name: 'neu', kind: 'text', parentId: '888888888888888880', topic: 'T', slowmode: 30 }).expect(201);
+    expect(calls[0]!.body).toEqual({ name: 'neu', type: 0, parent_id: '888888888888888880', topic: 'T', rate_limit_per_user: 30 });
+    await agent.patch(`${base}/channels/${CH}`).send({ name: 'chat-2', slowmode: 0 }).expect(204);
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ name: 'chat-2', rate_limit_per_user: 0 });
+    expect((await agent.delete(`${base}/channels/${FOREIGN_CH}`)).status).toBe(404); // Kanal eines anderen Servers
+    await agent.delete(`${base}/channels/${CH}`).expect(204);
+    await agent.post(`${base}/roles`).send({ name: 'Neue Rolle', color: 0xff0000, hoist: true }).expect(201);
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/roles'))!.body).toEqual({ name: 'Neue Rolle', color: 0xff0000, hoist: true, mentionable: false, permissions: '0' });
+    await agent.patch(`${base}/roles/${ROLE}`).send({ color: 0x00ff00 }).expect(204);
+    expect((await agent.delete(`${base}/roles/${GUILD}`)).status).toBe(400); // @everyone
+    await agent.delete(`${base}/roles/${ROLE}`).expect(204);
+  });
+
+  it('Senden: Embed in mehrere Kanäle, Ergebnis je Kanal; neu angelegte Kanäle werden bei Discord geprüft', async () => {
+    const { agent } = await login(app, 'om_owner');
+    posted.length = 0;
+    const r = await agent.post('/api/v1/owner/broadcast').send({ channelIds: [CH, SECRET_CH, NEW_CH, FOREIGN_CH], content: 'Achtung', embed: { title: 'Wartung', description: 'Heute 20 Uhr', color: 0xff0000, image: 'https://example.com/a.png', timestamp: true } }).expect(201);
+    expect(r.body).toMatchObject({ sent: 2, failed: 2 });
+    expect(r.body.results.map((x: { name: string; ok: boolean }) => `${x.name}:${x.ok}`)).toEqual(['chat:true', 'geheim:false', 'frisch:true', `${FOREIGN_CH}:false`]);
+    const body = posted.find((p) => p.url.includes(CH))!.body as { content: string; embeds: { title: string; color: number; image: { url: string }; timestamp: string }[] };
+    expect(body.content).toBe('Achtung');
+    expect(body.embeds[0]).toMatchObject({ title: 'Wartung', color: 0xff0000, image: { url: 'https://example.com/a.png' } });
+    expect(body.embeds[0]!.timestamp).toBeTruthy();
+    expect((await agent.post('/api/v1/owner/broadcast').send({ channelIds: [CH] })).status).toBe(400); // leer
+    expect((await agent.post('/api/v1/owner/broadcast').send({ channelIds: [CH], embed: { title: 'x', image: 'http://unsicher.de/a.png' } })).status).toBe(400);
+  });
+
+  it('Verlauf durchsuchen und Treffer löschen: jüngere gesammelt, ältere einzeln', async () => {
+    const { agent } = await login(app, 'om_owner');
+    const s1 = await agent.get(`/api/v1/owner/channels/${CH}/search`).query({ text: 'ZWEI' }).expect(200);
+    expect(s1.body).toMatchObject({ scanned: 2 });
+    expect(s1.body.matches.map((m: { content: string }) => m.content)).toEqual(['zweite']);
+    expect((await agent.get(`/api/v1/owner/channels/${CH}/search`).query({ author: 'max' })).body.matches).toHaveLength(2);
+    calls.length = 0;
+    const fresh = [snow(60_000), snow(120_000)], old = snow(20 * 86_400_000);
+    const p = await agent.post(`/api/v1/owner/channels/${CH}/purge`).send({ ids: [...fresh, old] }).expect(201);
+    expect(p.body).toEqual({ deleted: 3, skipped: 0, errors: [] });
+    const bulk = calls.find((c) => c.url.endsWith('/bulk-delete'))!;
+    expect(bulk.body).toEqual({ messages: fresh });
+    expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.url.split('/').pop())).toEqual([old]);
+  });
+
+  it('Alarme: Stichwörter (ganzes Wort, Wortanfang mit *), Erwähnung, eigene/Bot-Nachrichten ignoriert, DM an den Owner', async () => {
+    const { agent } = await login(app, 'om_owner');
+    expect((await agent.get('/api/v1/owner/alerts/settings')).body).toEqual({ keywords: [], mentions: true, dm: true, ignoreBots: true });
+    await agent.put('/api/v1/owner/alerts/settings').send({ keywords: ['Hack', 'Raid*', ' Hack '], mentions: true, dm: true, ignoreBots: true }).expect(200);
+    expect((await agent.get('/api/v1/owner/alerts/settings')).body.keywords).toEqual(['Hack', 'Raid*']);
+    const m = (id: string, content: string, o: Record<string, unknown> = {}) => ({ id, guildId: GUILD, guildName: 'Testserver', channelId: CH, channelName: 'chat', authorId: OTHER, authorName: 'Max', authorAvatar: null, bot: false, content, attachments: 0, embeds: 0, createdAt: new Date().toISOString(), ...o });
+    posted.length = 0;
+    await request(app.getHttpServer()).put('/api/v1/bot/owner/feed').set(bot).send({ messages: [
+      m('900000000000000201', 'Das ist ein HACK!'), m('900000000000000202', 'Shacking ist kein Treffer'), m('900000000000000203', 'Die Raids heute'),
+      m('900000000000000204', `Hey <@${OWNER}> schau mal`), m('900000000000000205', 'Hack vom Bot', { bot: true }), m('900000000000000206', 'mein eigener Hack', { authorId: OWNER }),
+    ] }).expect(204);
+    const list = await agent.get('/api/v1/owner/alerts').expect(200);
+    expect(list.body.alerts.map((a: { reason: string; message: { id: string } }) => `${a.message.id.slice(-3)} ${a.reason}`)).toEqual(['204 Erwähnung von dir', '203 Stichwort „Raid*“', '201 Stichwort „Hack“']);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.filter((c) => c.url.endsWith('/users/@me/channels')).map((c) => c.body)).toContainEqual({ recipient_id: OWNER });
+    expect((await agent.get('/api/v1/owner/alerts').query({ after: list.body.lastSeq })).body.alerts).toHaveLength(0);
+    await agent.delete('/api/v1/owner/alerts').expect(204);
+    expect((await agent.get('/api/v1/owner/alerts')).body.alerts).toHaveLength(0);
+    expect((await agent.put('/api/v1/owner/alerts/settings').send({ keywords: ['a'], mentions: true, dm: false, ignoreBots: true })).status).toBe(400);
+  });
+
   it('andere Systemadministratoren und Konten ohne Discord-Verknüpfung kommen nirgends rein', async () => {
     for (const u of ['om_admin', 'om_nolink']) {
       const { agent } = await login(app, u);
       expect((await agent.get('/api/v1/owner/me')).body).toEqual({ owner: false });
-      for (const path of ['/channels', `/channels/${CH}/messages`, '/feed', '/servers', '/bot', '/stats', '/logs', `/guilds/${GUILD}/members`, `/guilds/${GUILD}/bans`]) expect((await agent.get(`/api/v1/owner${path}`)).status, path).toBe(404);
+      for (const path of ['/channels', `/channels/${CH}/messages`, '/feed', '/servers', '/bot', '/stats', '/logs', `/guilds/${GUILD}/members`, `/guilds/${GUILD}/bans`, `/guilds/${GUILD}/structure`, `/channels/${CH}/search`, '/alerts', '/alerts/settings']) expect((await agent.get(`/api/v1/owner${path}`)).status, path).toBe(404);
       calls.length = 0;
       expect((await agent.post(`/api/v1/owner/guilds/${GUILD}/members/${OTHER}/ban`).send({})).status).toBe(404);
       expect((await agent.delete(`/api/v1/owner/channels/${CH}/messages/900000000000000001`)).status).toBe(404);
       expect((await agent.delete(`/api/v1/owner/guilds/${GUILD}`).send({ confirmName: 'Testserver' })).status).toBe(404);
+      expect((await agent.post('/api/v1/owner/broadcast').send({ channelIds: [CH], content: 'x' })).status).toBe(404);
+      expect((await agent.post(`/api/v1/owner/channels/${CH}/purge`).send({ ids: [snow(1000)] })).status).toBe(404);
+      expect((await agent.post(`/api/v1/owner/guilds/${GUILD}/channels`).send({ name: 'x', kind: 'text' })).status).toBe(404);
+      expect((await agent.put('/api/v1/owner/alerts/settings').send({ keywords: [], mentions: false, dm: false, ignoreBots: true })).status).toBe(404);
       expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
       expect((await agent.post(`/api/v1/owner/channels/${CH}/messages`).send({ content: 'hi' })).status).toBe(404);
       expect((await agent.put('/api/v1/owner/bot/presence').send({ status: 'online', activity: 'keine', text: null, url: null })).status).toBe(404);

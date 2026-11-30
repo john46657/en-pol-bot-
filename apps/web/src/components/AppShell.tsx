@@ -17,7 +17,7 @@ import { SaveStatus } from './SaveStatus';
 import { DangerPill, DutyButton } from './StatusBar';
 import { Toasts } from './Toasts';
 import { ConfirmHost } from './ui';
-import { useIsBotOwner } from '../lib/owner';
+import { useIsBotOwner, useOwnerAlertCount } from '../lib/owner';
 
 /** Leitstelle und MDT bringen eigene Reiter mit (siehe CadLayout/MdtShell) – dort keine zweite Reiterleiste. */
 const ownTabs = (path: string) => /^\/(cad|mdt)(\/|$)/.test(path);
@@ -41,6 +41,7 @@ export function AppShell() {
   useEffect(() => { void flush(); }, [loc.pathname]);
   useActivityHeartbeat(!!user && can('team.view'));
   const botOwner = !!useIsBotOwner(!!user);
+  const ownerAlerts = useOwnerAlertCount(botOwner);
   const items = NAV.filter((n) => visible(n, can));
   const L = (t: string) => tr(t, prefs.language);
   const favs = [...new Set(prefs.favorites.map((p) => navFor(items, p)).filter((i): i is NavItem => !!i))];
@@ -198,7 +199,7 @@ export function AppShell() {
             <DiscordLink />
             <NotificationCenter />
             {/* nur für den Bot-Owner (die API prüft jeden Abruf selbst) */}
-            {botOwner && <Link to="/owner" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-warning/50 bg-warning/10 px-3 text-sm font-semibold text-warning hover:bg-warning/20" title="Owner-Bereich"><Crown size={16} aria-hidden /><span className="hidden sm:inline">Owner</span></Link>}
+            {botOwner && <Link to="/owner" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-warning/50 bg-warning/10 px-3 text-sm font-semibold text-warning hover:bg-warning/20" title={ownerAlerts ? `Owner-Bereich – ${ownerAlerts} neue Alarme` : 'Owner-Bereich'}><Crown size={16} aria-hidden /><span className="hidden sm:inline">Owner</span>{ownerAlerts > 0 && <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold leading-4 text-danger-fg">{ownerAlerts > 99 ? '99+' : ownerAlerts}</span>}</Link>}
             <button type="button" className="grid size-10 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" aria-label="Abmelden" title="Abmelden" onClick={() => void flush().finally(() => void logout())}><LogOut size={16} /></button>
           </div>
         </header>

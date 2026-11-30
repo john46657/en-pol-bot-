@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OwnerLiveService } from './owner-live.service';
 import { OwnerMonitorService } from './owner-monitor.service';
 import { OwnerModerationService } from './owner-moderation.service';
+import { OwnerToolsService } from './owner-tools.service';
+import { OwnerAlertsService } from './owner-alerts.service';
 declare const msgQ: z.ZodObject<{
     before: z.ZodOptional<z.ZodString>;
     after: z.ZodOptional<z.ZodString>;
@@ -151,6 +153,188 @@ declare const leaveBody: z.ZodObject<{
 }, {
     confirmName: string;
 }>;
+declare const createChannelBody: z.ZodObject<{
+    name: z.ZodString;
+    kind: z.ZodEnum<["text", "voice", "category", "announcement", "stage", "forum"]>;
+    parentId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    topic: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    slowmode: z.ZodOptional<z.ZodNumber>;
+}, "strip", z.ZodTypeAny, {
+    name: string;
+    kind: "announcement" | "category" | "text" | "voice" | "stage" | "forum";
+    parentId?: string | null | undefined;
+    topic?: string | null | undefined;
+    slowmode?: number | undefined;
+}, {
+    name: string;
+    kind: "announcement" | "category" | "text" | "voice" | "stage" | "forum";
+    parentId?: string | null | undefined;
+    topic?: string | null | undefined;
+    slowmode?: number | undefined;
+}>;
+declare const updateChannelBody: z.ZodObject<{
+    name: z.ZodOptional<z.ZodString>;
+    topic: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    slowmode: z.ZodOptional<z.ZodNumber>;
+    parentId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    nsfw: z.ZodOptional<z.ZodBoolean>;
+}, "strip", z.ZodTypeAny, {
+    name?: string | undefined;
+    parentId?: string | null | undefined;
+    topic?: string | null | undefined;
+    nsfw?: boolean | undefined;
+    slowmode?: number | undefined;
+}, {
+    name?: string | undefined;
+    parentId?: string | null | undefined;
+    topic?: string | null | undefined;
+    nsfw?: boolean | undefined;
+    slowmode?: number | undefined;
+}>;
+declare const roleBody: z.ZodObject<{
+    name: z.ZodString;
+    color: z.ZodOptional<z.ZodNumber>;
+    hoist: z.ZodOptional<z.ZodBoolean>;
+    mentionable: z.ZodOptional<z.ZodBoolean>;
+}, "strip", z.ZodTypeAny, {
+    name: string;
+    color?: number | undefined;
+    hoist?: boolean | undefined;
+    mentionable?: boolean | undefined;
+}, {
+    name: string;
+    color?: number | undefined;
+    hoist?: boolean | undefined;
+    mentionable?: boolean | undefined;
+}>;
+declare const updateRoleBody: z.ZodObject<{
+    name: z.ZodOptional<z.ZodString>;
+    color: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    hoist: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    mentionable: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+}, "strip", z.ZodTypeAny, {
+    color?: number | undefined;
+    name?: string | undefined;
+    hoist?: boolean | undefined;
+    mentionable?: boolean | undefined;
+}, {
+    color?: number | undefined;
+    name?: string | undefined;
+    hoist?: boolean | undefined;
+    mentionable?: boolean | undefined;
+}>;
+declare const broadcastBody: z.ZodObject<{
+    channelIds: z.ZodArray<z.ZodString, "many">;
+    content: z.ZodOptional<z.ZodString>;
+    embed: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        title: z.ZodOptional<z.ZodString>;
+        description: z.ZodOptional<z.ZodString>;
+        url: z.ZodOptional<z.ZodString>;
+        color: z.ZodOptional<z.ZodNumber>;
+        image: z.ZodOptional<z.ZodString>;
+        thumbnail: z.ZodOptional<z.ZodString>;
+        footer: z.ZodOptional<z.ZodString>;
+        author: z.ZodOptional<z.ZodString>;
+        timestamp: z.ZodOptional<z.ZodBoolean>;
+    }, "strip", z.ZodTypeAny, {
+        color?: number | undefined;
+        title?: string | undefined;
+        description?: string | undefined;
+        footer?: string | undefined;
+        author?: string | undefined;
+        url?: string | undefined;
+        image?: string | undefined;
+        thumbnail?: string | undefined;
+        timestamp?: boolean | undefined;
+    }, {
+        color?: number | undefined;
+        title?: string | undefined;
+        description?: string | undefined;
+        footer?: string | undefined;
+        author?: string | undefined;
+        url?: string | undefined;
+        image?: string | undefined;
+        thumbnail?: string | undefined;
+        timestamp?: boolean | undefined;
+    }>>>;
+    allowEveryone: z.ZodOptional<z.ZodBoolean>;
+}, "strip", z.ZodTypeAny, {
+    channelIds: string[];
+    content?: string | undefined;
+    allowEveryone?: boolean | undefined;
+    embed?: {
+        color?: number | undefined;
+        title?: string | undefined;
+        description?: string | undefined;
+        footer?: string | undefined;
+        author?: string | undefined;
+        url?: string | undefined;
+        image?: string | undefined;
+        thumbnail?: string | undefined;
+        timestamp?: boolean | undefined;
+    } | null | undefined;
+}, {
+    channelIds: string[];
+    content?: string | undefined;
+    allowEveryone?: boolean | undefined;
+    embed?: {
+        color?: number | undefined;
+        title?: string | undefined;
+        description?: string | undefined;
+        footer?: string | undefined;
+        author?: string | undefined;
+        url?: string | undefined;
+        image?: string | undefined;
+        thumbnail?: string | undefined;
+        timestamp?: boolean | undefined;
+    } | null | undefined;
+}>;
+declare const searchQ: z.ZodObject<{
+    text: z.ZodOptional<z.ZodString>;
+    author: z.ZodOptional<z.ZodString>;
+    depth: z.ZodDefault<z.ZodNumber>;
+    hasAttachment: z.ZodOptional<z.ZodEnum<["0", "1"]>>;
+}, "strip", z.ZodTypeAny, {
+    depth: number;
+    text?: string | undefined;
+    author?: string | undefined;
+    hasAttachment?: "1" | "0" | undefined;
+}, {
+    text?: string | undefined;
+    author?: string | undefined;
+    depth?: number | undefined;
+    hasAttachment?: "1" | "0" | undefined;
+}>;
+declare const purgeBody: z.ZodObject<{
+    ids: z.ZodArray<z.ZodString, "many">;
+}, "strip", z.ZodTypeAny, {
+    ids: string[];
+}, {
+    ids: string[];
+}>;
+declare const alertsBody: z.ZodObject<{
+    keywords: z.ZodArray<z.ZodString, "many">;
+    mentions: z.ZodBoolean;
+    dm: z.ZodBoolean;
+    ignoreBots: z.ZodBoolean;
+}, "strip", z.ZodTypeAny, {
+    dm: boolean;
+    keywords: string[];
+    mentions: boolean;
+    ignoreBots: boolean;
+}, {
+    dm: boolean;
+    keywords: string[];
+    mentions: boolean;
+    ignoreBots: boolean;
+}>;
+declare const alertsQ: z.ZodObject<{
+    after: z.ZodOptional<z.ZodNumber>;
+}, "strip", z.ZodTypeAny, {
+    after?: number | undefined;
+}, {
+    after?: number | undefined;
+}>;
 declare const statsQ: z.ZodObject<{
     guildId: z.ZodOptional<z.ZodString>;
 }, "strip", z.ZodTypeAny, {
@@ -180,7 +364,9 @@ export declare class OwnerMonitorController {
     private readonly live;
     private readonly prisma;
     private readonly mod;
-    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService);
+    private readonly tools;
+    private readonly alerts;
+    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService, tools: OwnerToolsService, alerts: OwnerAlertsService);
     private owner;
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     me(a: Actor): Promise<{
@@ -293,6 +479,72 @@ export declare class OwnerMonitorController {
     dm(a: Actor, uid: string, b: z.infer<typeof dmBody>): Promise<void>;
     /** Bot verlässt den Server – nur mit exakt eingetipptem Servernamen. */
     leave(a: Actor, gid: string, b: z.infer<typeof leaveBody>): Promise<void>;
+    structure(a: Actor, gid: string): Promise<{
+        channels: {
+            id: string;
+            name: string;
+            kind: string;
+            parentId: string | null;
+            position: number;
+            topic: string | null;
+            slowmode: number;
+            nsfw: boolean;
+        }[];
+        roles: {
+            id: string;
+            name: string;
+            color: number;
+            position: number;
+            hoist: boolean;
+            mentionable: boolean;
+            managed: boolean;
+        }[];
+    }>;
+    createChannel(a: Actor, gid: string, b: z.infer<typeof createChannelBody>): Promise<{
+        id: string;
+        name: string;
+    }>;
+    updateChannel(a: Actor, gid: string, cid: string, b: z.infer<typeof updateChannelBody>): Promise<void>;
+    deleteChannel(a: Actor, gid: string, cid: string): Promise<void>;
+    createRole(a: Actor, gid: string, b: z.infer<typeof roleBody>): Promise<{
+        id: string;
+        name: string;
+    }>;
+    updateRole(a: Actor, gid: string, rid: string, b: z.infer<typeof updateRoleBody>): Promise<void>;
+    deleteRole(a: Actor, gid: string, rid: string): Promise<void>;
+    broadcast(a: Actor, b: z.infer<typeof broadcastBody>): Promise<{
+        sent: number;
+        failed: number;
+        results: {
+            channelId: string;
+            name: string;
+            ok: boolean;
+            error?: string;
+            messageId?: string;
+        }[];
+    }>;
+    search(a: Actor, id: string, q: z.infer<typeof searchQ>): Promise<{
+        scanned: number;
+        oldest: string | null;
+        matches: import("./owner-monitor.service").OwnerMessage[];
+    }>;
+    purge(a: Actor, id: string, b: z.infer<typeof purgeBody>): Promise<{
+        deleted: number;
+        skipped: number;
+        errors: string[];
+    }>;
+    alertList(a: Actor, q: z.infer<typeof alertsQ>): Promise<{
+        alerts: import("./owner-alerts.service").Alert[];
+        lastSeq: number;
+    }>;
+    alertClear(a: Actor): Promise<void>;
+    alertSettings(a: Actor): Promise<import("./owner-alerts.service").AlertSettings>;
+    alertSave(a: Actor, b: z.infer<typeof alertsBody>): Promise<{
+        keywords: string[];
+        mentions: boolean;
+        dm: boolean;
+        ignoreBots: boolean;
+    }>;
     stats(a: Actor, q: z.infer<typeof statsQ>): Promise<{
         since: string;
         total: number;
@@ -507,8 +759,9 @@ declare const botLogsBody: z.ZodObject<{
 /** Dienst-Endpunkte des Bots für den Owner-Bereich (Header `Authorization: Bot <BOT_API_TOKEN>`). */
 export declare class OwnerBotController {
     private readonly live;
-    constructor(live: OwnerLiveService);
-    feed(b: z.infer<typeof feedBody>): void;
+    private readonly alerts;
+    constructor(live: OwnerLiveService, alerts: OwnerAlertsService);
+    feed(b: z.infer<typeof feedBody>): Promise<void>;
     status(b: z.infer<typeof statusBody>): void;
     /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
     logs(b: z.infer<typeof botLogsBody>): void;

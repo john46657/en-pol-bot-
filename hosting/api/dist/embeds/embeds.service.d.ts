@@ -80,12 +80,12 @@ export declare const embedSchema: z.ZodEffects<z.ZodObject<{
         channelId: string;
         messageId: string;
     } | null;
+    thumbnail: string;
+    timestamp: boolean;
     reactions: string[];
     authorIcon: string;
-    thumbnail: string;
     images: string[];
     footerIcon: string;
-    timestamp: boolean;
     timestampAt: string | null;
     pingRoles: boolean;
 }, {
@@ -111,12 +111,12 @@ export declare const embedSchema: z.ZodEffects<z.ZodObject<{
         channelId: string;
         messageId: string;
     } | null | undefined;
+    thumbnail?: string | undefined;
+    timestamp?: boolean | undefined;
     reactions?: string[] | undefined;
     authorIcon?: string | undefined;
-    thumbnail?: string | undefined;
     images?: (string | undefined)[] | undefined;
     footerIcon?: string | undefined;
-    timestamp?: boolean | undefined;
     timestampAt?: string | null | undefined;
     pingRoles?: boolean | undefined;
 }>, {
@@ -142,12 +142,12 @@ export declare const embedSchema: z.ZodEffects<z.ZodObject<{
         channelId: string;
         messageId: string;
     } | null;
+    thumbnail: string;
+    timestamp: boolean;
     reactions: string[];
     authorIcon: string;
-    thumbnail: string;
     images: string[];
     footerIcon: string;
-    timestamp: boolean;
     timestampAt: string | null;
     pingRoles: boolean;
 }, {
@@ -173,12 +173,12 @@ export declare const embedSchema: z.ZodEffects<z.ZodObject<{
         channelId: string;
         messageId: string;
     } | null | undefined;
+    thumbnail?: string | undefined;
+    timestamp?: boolean | undefined;
     reactions?: string[] | undefined;
     authorIcon?: string | undefined;
-    thumbnail?: string | undefined;
     images?: (string | undefined)[] | undefined;
     footerIcon?: string | undefined;
-    timestamp?: boolean | undefined;
     timestampAt?: string | null | undefined;
     pingRoles?: boolean | undefined;
 }>;
@@ -215,12 +215,12 @@ export declare class EmbedsService {
             channelId: string;
             messageId: string;
         } | null;
+        thumbnail: string;
+        timestamp: boolean;
         reactions: string[];
         authorIcon: string;
-        thumbnail: string;
         images: string[];
         footerIcon: string;
-        timestamp: boolean;
         timestampAt: string | null;
         pingRoles: boolean;
     }>;
@@ -247,12 +247,12 @@ export declare class EmbedsService {
             channelId: string;
             messageId: string;
         } | null;
+        thumbnail: string;
+        timestamp: boolean;
         reactions: string[];
         authorIcon: string;
-        thumbnail: string;
         images: string[];
         footerIcon: string;
-        timestamp: boolean;
         timestampAt: string | null;
         pingRoles: boolean;
     }>;

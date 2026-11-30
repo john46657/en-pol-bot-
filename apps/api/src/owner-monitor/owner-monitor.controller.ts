@@ -11,6 +11,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OwnerLiveService } from './owner-live.service';
 import { OwnerMonitorService } from './owner-monitor.service';
 import { OwnerModerationService } from './owner-moderation.service';
+import { OwnerToolsService } from './owner-tools.service';
+import { OwnerAlertsService } from './owner-alerts.service';
 
 const sf = z.string().regex(/^\d{15,25}$/);
 const msgQ = z.object({ before: sf.optional(), after: sf.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
@@ -35,6 +37,23 @@ const banBody = z.object({ reason, deleteHours: z.number().int().min(0).max(168)
 const timeoutBody = z.object({ minutes: z.number().int().min(0).max(40_320), reason });
 const dmBody = z.object({ content });
 const leaveBody = z.object({ confirmName: z.string().max(100) });
+const name = z.string().trim().min(1, 'Name fehlt.').max(100);
+const color = z.number().int().min(0).max(0xffffff);
+const createChannelBody = z.object({ name, kind: z.enum(['text', 'voice', 'category', 'announcement', 'stage', 'forum']), parentId: sf.nullable().optional(), topic: z.string().max(1024).nullable().optional(), slowmode: z.number().int().min(0).max(21_600).optional() });
+const updateChannelBody = z.object({ name: name.optional(), topic: z.string().max(1024).nullable().optional(), slowmode: z.number().int().min(0).max(21_600).optional(), parentId: sf.nullable().optional(), nsfw: z.boolean().optional() });
+const roleBody = z.object({ name, color: color.optional(), hoist: z.boolean().optional(), mentionable: z.boolean().optional() });
+const updateRoleBody = roleBody.partial();
+const httpsUrl = z.string().trim().url().max(500).regex(/^https:\/\//, 'Nur https-Links.');
+const broadcastBody = z.object({
+  channelIds: z.array(sf).min(1, 'Mindestens einen Kanal wählen.').max(25, 'Höchstens 25 Kanäle auf einmal.'),
+  content: z.string().max(2000).optional(),
+  embed: z.object({ title: z.string().max(256).optional(), description: z.string().max(4000).optional(), url: httpsUrl.optional(), color: color.optional(), image: httpsUrl.optional(), thumbnail: httpsUrl.optional(), footer: z.string().max(2048).optional(), author: z.string().max(256).optional(), timestamp: z.boolean().optional() }).nullable().optional(),
+  allowEveryone: z.boolean().optional(),
+});
+const searchQ = z.object({ text: z.string().max(200).optional(), author: z.string().max(100).optional(), depth: z.coerce.number().int().min(100).max(2000).default(500), hasAttachment: z.enum(['0', '1']).optional() });
+const purgeBody = z.object({ ids: z.array(sf).min(1).max(500) });
+const alertsBody = z.object({ keywords: z.array(z.string().trim().min(2, 'Stichwort zu kurz (mind. 2 Zeichen).').max(50)).max(50), mentions: z.boolean(), dm: z.boolean(), ignoreBots: z.boolean() });
+const alertsQ = z.object({ after: z.coerce.number().int().min(0).optional() });
 const statsQ = z.object({ guildId: sf.optional() });
 const logsQ = z.object({ after: z.coerce.number().int().min(0).optional(), source: z.enum(['api', 'bot']).optional(), level: z.enum(['error', 'warn']).optional(), limit: z.coerce.number().int().min(1).max(2000).default(500) });
 
@@ -42,7 +61,7 @@ const logsQ = z.object({ after: z.coerce.number().int().min(0).optional(), sourc
 @ApiTags('owner')
 @Controller('owner')
 export class OwnerMonitorController {
-  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService, private readonly mod: OwnerModerationService) {}
+  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService, private readonly mod: OwnerModerationService, private readonly tools: OwnerToolsService, private readonly alerts: OwnerAlertsService) {}
   private owner(a: Actor) { return this.s.assertOwner(a.userId); }
 
   /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
@@ -145,6 +164,42 @@ export class OwnerMonitorController {
     await this.mod.leave(gid);
   }
 
+  // ---- Struktur: Kanäle & Rollen ----
+  @Get('guilds/:gid/structure') @RequirePermission('dashboard.view')
+  async structure(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string) { await this.owner(a); return this.tools.structure(gid); }
+  @Post('guilds/:gid/channels') @RequirePermission('dashboard.view')
+  async createChannel(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Body(zodBody(createChannelBody)) b: z.infer<typeof createChannelBody>) { await this.owner(a); return this.tools.createChannel(gid, b); }
+  @Patch('guilds/:gid/channels/:cid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async updateChannel(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('cid', zodBody(sf)) cid: string, @Body(zodBody(updateChannelBody)) b: z.infer<typeof updateChannelBody>) { await this.owner(a); await this.tools.updateChannel(gid, cid, b); }
+  @Delete('guilds/:gid/channels/:cid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async deleteChannel(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('cid', zodBody(sf)) cid: string) { await this.owner(a); await this.tools.deleteChannel(gid, cid); }
+  @Post('guilds/:gid/roles') @RequirePermission('dashboard.view')
+  async createRole(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Body(zodBody(roleBody)) b: z.infer<typeof roleBody>) { await this.owner(a); return this.tools.createRole(gid, b); }
+  @Patch('guilds/:gid/roles/:rid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async updateRole(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('rid', zodBody(sf)) rid: string, @Body(zodBody(updateRoleBody)) b: z.infer<typeof updateRoleBody>) { await this.owner(a); await this.tools.updateRole(gid, rid, b); }
+  @Delete('guilds/:gid/roles/:rid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async deleteRole(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('rid', zodBody(sf)) rid: string) { await this.owner(a); await this.tools.deleteRole(gid, rid); }
+
+  // ---- Senden ----
+  @Post('broadcast') @RequirePermission('dashboard.view') @Throttle({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 10, ttl: 60_000 } })
+  async broadcast(@CurrentActor() a: Actor, @Body(zodBody(broadcastBody)) b: z.infer<typeof broadcastBody>) { await this.owner(a); return this.tools.broadcast(b); }
+
+  // ---- Verlauf durchsuchen & aufräumen ----
+  @Get('channels/:id/search') @RequirePermission('dashboard.view')
+  async search(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Query(zodBody(searchQ)) q: z.infer<typeof searchQ>) { await this.owner(a); return this.tools.search(id, { ...q, hasAttachment: q.hasAttachment === '1' }); }
+  @Post('channels/:id/purge') @RequirePermission('dashboard.view')
+  async purge(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Body(zodBody(purgeBody)) b: z.infer<typeof purgeBody>) { await this.owner(a); return this.tools.purge(id, b.ids); }
+
+  // ---- Alarme ----
+  @Get('alerts') @RequirePermission('dashboard.view')
+  async alertList(@CurrentActor() a: Actor, @Query(zodBody(alertsQ)) q: z.infer<typeof alertsQ>) { await this.owner(a); return this.alerts.list(q.after); }
+  @Delete('alerts') @HttpCode(204) @RequirePermission('dashboard.view')
+  async alertClear(@CurrentActor() a: Actor) { await this.owner(a); this.alerts.clear(); }
+  @Get('alerts/settings') @RequirePermission('dashboard.view')
+  async alertSettings(@CurrentActor() a: Actor) { await this.owner(a); return this.alerts.settings(); }
+  @Put('alerts/settings') @RequirePermission('dashboard.view')
+  async alertSave(@CurrentActor() a: Actor, @Body(zodBody(alertsBody)) b: z.infer<typeof alertsBody>) { await this.owner(a); return this.alerts.save(b); }
+
   // ---- Statistik & Konsole ----
   @Get('stats') @RequirePermission('dashboard.view')
   async stats(@CurrentActor() a: Actor, @Query(zodBody(statsQ)) q: z.infer<typeof statsQ>) { await this.owner(a); return this.live.stats(q.guildId); }
@@ -172,8 +227,8 @@ const botLogsBody = z.object({ lines: z.array(z.object({ at: z.string().datetime
 @ApiTags('bot')
 @Controller('bot/owner')
 export class OwnerBotController {
-  constructor(private readonly live: OwnerLiveService) {}
-  @BotService() @Put('feed') @HttpCode(204) feed(@Body(zodBody(feedBody)) b: z.infer<typeof feedBody>) { this.live.addMessages(b.messages); }
+  constructor(private readonly live: OwnerLiveService, private readonly alerts: OwnerAlertsService) {}
+  @BotService() @Put('feed') @HttpCode(204) async feed(@Body(zodBody(feedBody)) b: z.infer<typeof feedBody>) { this.live.addMessages(b.messages); await this.alerts.check(b.messages).catch(() => undefined); }
   @BotService() @Put('status') @HttpCode(204) status(@Body(zodBody(statusBody)) b: z.infer<typeof statusBody>) { this.live.setStatus(b); }
   /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
   @BotService() @Put('logs') @HttpCode(204) logs(@Body(zodBody(botLogsBody)) b: z.infer<typeof botLogsBody>) { for (const l of b.lines) this.live.logs.add('bot', l.text, l.level, l.at); }

@@ -1,15 +1,18 @@
 import { Suspense } from 'react';
 import { Link, NavLink, Navigate, Outlet } from 'react-router';
-import { ArrowLeft, BarChart3, Bot, Crown, Hash, Radio, Server, SquareTerminal, Users } from 'lucide-react';
-import { useIsBotOwner } from '../../lib/owner';
+import { ArrowLeft, BarChart3, Bell, Bot, Crown, FolderTree, Hash, Megaphone, Radio, Server, SquareTerminal, Users } from 'lucide-react';
+import { useIsBotOwner, useOwnerAlertCount } from '../../lib/owner';
 import { SkeletonRows } from '../../components/ui';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 
 const TABS = [
   { to: '/owner/channels', label: 'Kanäle', icon: Hash },
   { to: '/owner/feed', label: 'Live-Feed', icon: Radio },
+  { to: '/owner/alerts', label: 'Alarme', icon: Bell },
+  { to: '/owner/send', label: 'Senden', icon: Megaphone },
   { to: '/owner/stats', label: 'Statistik', icon: BarChart3 },
   { to: '/owner/servers', label: 'Server', icon: Server },
+  { to: '/owner/structure', label: 'Struktur', icon: FolderTree },
   { to: '/owner/members', label: 'Mitglieder', icon: Users },
   { to: '/owner/bot', label: 'Bot', icon: Bot },
   { to: '/owner/console', label: 'Konsole', icon: SquareTerminal },
@@ -21,6 +24,7 @@ const TABS = [
  */
 export function OwnerArea() {
   const owner = useIsBotOwner();
+  const alerts = useOwnerAlertCount(!!owner);
   if (owner === undefined) return <div className="p-6"><SkeletonRows rows={4} /></div>;
   if (!owner) return <Navigate to="/dashboard" replace />;
   return (
@@ -35,6 +39,7 @@ export function OwnerArea() {
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} className={({ isActive }) => `inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${isActive ? 'border-warning font-semibold text-fg' : 'border-transparent text-muted hover:text-fg'}`}>
               <t.icon size={15} aria-hidden />{t.label}
+              {t.to === '/owner/alerts' && alerts > 0 && <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold leading-4 text-danger-fg" aria-label={`${alerts} neu`}>{alerts > 99 ? '99+' : alerts}</span>}
             </NavLink>
           ))}
         </nav>
