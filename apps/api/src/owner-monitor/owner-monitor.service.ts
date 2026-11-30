@@ -105,11 +105,58 @@ export class OwnerMonitorService {
   async botUserId(): Promise<string | null> { return (await this.application())?.appId ?? null; }
   async knownChannel(channelId: string) { return this.known(channelId); }
 
+  /**
+   * Gehört der Kanal zu einem der Bot-Server? Gerade erst angelegte Kanäle meldet der Bot erst mit der nächsten Server-Liste –
+   * dann wird bei Discord nachgefragt, ob der Kanal auf einem bekannten Server liegt.
+   */
   private async known(channelId: string) {
     const { guilds } = await this.channels();
     const g = guilds.find((x) => x.channels.some((c) => c.id === channelId));
-    if (!g) throw new AppError('NOT_FOUND', 'Kanal nicht gefunden – ist er auf einem Server des Bots?');
-    return { guild: g, channel: g.channels.find((c) => c.id === channelId)! };
+    if (g) return { guild: g, channel: g.channels.find((c) => c.id === channelId)! };
+    const token = this.env.DISCORD_TOKEN;
+    if (token) {
+      try {
+        const r = await fetch(`${API}/channels/${channelId}`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
+        if (r.ok) {
+          const c = (await r.json()) as { id: string; name?: string; type: number; guild_id?: string; parent_id?: string | null; position?: number };
+          const guild = guilds.find((x) => x.id === c.guild_id);
+          if (guild) {
+            const kind: OwnerChannel['kind'] = c.type === 2 || c.type === 13 ? 'voice' : c.type === 11 || c.type === 12 ? 'thread' : 'text';
+            return { guild, channel: { id: c.id, name: c.name ?? c.id, kind, parentId: c.parent_id ?? null, parentName: null, position: c.position ?? 0, canView: null } };
+          }
+        }
+      } catch { /* unten: nicht gefunden */ }
+    }
+    throw new AppError('NOT_FOUND', 'Kanal nicht gefunden – ist er auf einem Server des Bots?');
+  }
+
+  /** Ist das ein Server des Bots? */
+  async knownGuild(guildId: string) {
+    const g = (await this.channels()).guilds.find((x) => x.id === guildId);
+    if (!g) throw new AppError('NOT_FOUND', 'Server nicht gefunden – ist der Bot dort?');
+    return g;
+  }
+
+  /** Rohe Nachrichten seitenweise (neueste zuerst) – für Suche und Aufräumen. Höchstens `depth` Stück. */
+  async scan(channelId: string, depth: number): Promise<OwnerMessage[]> {
+    await this.known(channelId);
+    const token = this.env.DISCORD_TOKEN;
+    if (!token) throw new AppError('CAPABILITY_UNAVAILABLE', 'DISCORD_TOKEN ist in der API nicht gesetzt.');
+    const out: OwnerMessage[] = [];
+    let before: string | undefined;
+    while (out.length < depth) {
+      const params = new URLSearchParams({ limit: '100', ...(before ? { before } : {}) });
+      let r: Response;
+      try { r = await fetch(`${API}/channels/${channelId}/messages?${params}`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) }); } catch { throw new AppError('CAPABILITY_UNAVAILABLE', 'Discord ist gerade nicht erreichbar.'); }
+      if (r.status === 403) throw new AppError('PERMISSION_DENIED', 'Der Bot darf diesen Kanal nicht lesen.');
+      if (r.status === 429) { await new Promise((res) => setTimeout(res, Math.min(5_000, Number(r.headers.get('retry-after') ?? 1) * 1000))); continue; }
+      if (!r.ok) throw new AppError('CAPABILITY_UNAVAILABLE', `Discord antwortet mit ${r.status}.`);
+      const page = (await r.json()) as RawMessage[];
+      out.push(...page.map((m) => this.map(m)));
+      if (page.length < 100) break;
+      before = page[page.length - 1]!.id;
+    }
+    return out.slice(0, depth);
   }
 
   async messages(channelId: string, q: { before?: string; after?: string; limit: number }) {

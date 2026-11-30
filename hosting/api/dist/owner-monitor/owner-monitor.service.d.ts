@@ -90,7 +90,15 @@ export declare class OwnerMonitorService {
         guild: OwnerGuild;
         channel: OwnerChannel;
     }>;
+    /**
+     * Gehört der Kanal zu einem der Bot-Server? Gerade erst angelegte Kanäle meldet der Bot erst mit der nächsten Server-Liste –
+     * dann wird bei Discord nachgefragt, ob der Kanal auf einem bekannten Server liegt.
+     */
     private known;
+    /** Ist das ein Server des Bots? */
+    knownGuild(guildId: string): Promise<OwnerGuild>;
+    /** Rohe Nachrichten seitenweise (neueste zuerst) – für Suche und Aufräumen. Höchstens `depth` Stück. */
+    scan(channelId: string, depth: number): Promise<OwnerMessage[]>;
     messages(channelId: string, q: {
         before?: string;
         after?: string;

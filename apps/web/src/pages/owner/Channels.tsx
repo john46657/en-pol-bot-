@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, Bot, EyeOff, Hash, MessagesSquare, Paperclip, Pause, Pencil, Pin, PinOff, Play, RefreshCw, Reply, Search, Send, SmilePlus, Trash2, Volume2, X } from 'lucide-react';
+import { ArrowDown, Bot, EyeOff, FileSearch, Hash, MessagesSquare, Paperclip, Pause, Pencil, Pin, PinOff, Play, RefreshCw, Reply, Search, Send, SmilePlus, Trash2, Volume2, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Badge, Button, confirmDialog, EmptyState, ErrorState, Input, SkeletonRows, Textarea } from '../../components/ui';
 import type { OwnerChannel, OwnerGuild } from './types';
+import { SearchPanel } from './SearchPanel';
 
 interface OwnerMessage {
   id: string; channelId: string; content: string; createdAt: string; editedAt: string | null; pinned: boolean; system: boolean;
@@ -108,6 +109,7 @@ export function OwnerChannels() {
 function ChannelView({ channelId, channel }: { channelId: string; channel?: OwnerChannel }) {
   const [live, setLive] = useState(true);
   const [replyTo, setReplyTo] = useState<OwnerMessage | null>(null);
+  const [searching, setSearching] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   // Ältere Seiten über „before“; die neueste Seite wird automatisch neu geladen
@@ -138,6 +140,7 @@ function ChannelView({ channelId, channel }: { channelId: string; channel?: Owne
         <div className="ml-auto flex items-center gap-2">
           {live ? <Badge tone="success">Live · {REFRESH_MS / 1000} s</Badge> : <Badge>Pausiert</Badge>}
           <Button size="sm" variant="secondary" onClick={() => setLive(!live)} aria-label={live ? 'Live-Aktualisierung pausieren' : 'Live-Aktualisierung fortsetzen'}>{live ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}</Button>
+          <Button size="sm" variant="secondary" onClick={() => setSearching(true)} title="Verlauf durchsuchen und aufräumen"><FileSearch size={14} aria-hidden className="mr-1 inline" />Durchsuchen</Button>
           <Button size="sm" variant="secondary" disabled={q.isFetching} onClick={() => void q.refetch()} aria-label="Neu laden"><RefreshCw size={14} aria-hidden className={q.isFetching ? 'animate-spin' : ''} /></Button>
         </div>
       </header>
@@ -156,6 +159,7 @@ function ChannelView({ channelId, channel }: { channelId: string; channel?: Owne
         </ol>
       </div>
       {!atBottom && <div className="border-t border-line p-2 text-center"><Button size="sm" variant="ghost" onClick={() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; setAtBottom(true); }}><ArrowDown size={14} aria-hidden className="mr-1 inline" />Zu den neuesten</Button></div>}
+      {searching && <SearchPanel channelId={channelId} channelName={channel?.name ?? channelId} onClose={() => setSearching(false)} onDeleted={() => void q.refetch()} />}
       {<Composer channelId={channelId} channelName={channel?.name ?? ''} replyTo={replyTo} onClearReply={() => setReplyTo(null)} onSent={() => { setReplyTo(null); setAtBottom(true); void q.refetch(); }} />}
     </div>
   );
