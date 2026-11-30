@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { Actor } from '../audit/audit.service';
-import { AuditService } from '../audit/audit.service';
 import { OwnerMonitorService } from './owner-monitor.service';
 declare const msgQ: z.ZodObject<{
     before: z.ZodOptional<z.ZodString>;
@@ -18,8 +17,7 @@ declare const msgQ: z.ZodObject<{
 /** Owner-Seite: alle Kanäle + was geschrieben wird. Jeder Endpunkt prüft zusätzlich, dass der Aufrufer der Owner ist. */
 export declare class OwnerMonitorController {
     private readonly s;
-    private readonly audit;
-    constructor(s: OwnerMonitorService, audit: AuditService);
+    constructor(s: OwnerMonitorService);
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     me(a: Actor): Promise<{
         owner: boolean;

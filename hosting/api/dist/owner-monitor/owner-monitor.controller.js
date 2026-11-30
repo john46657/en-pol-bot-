@@ -17,7 +17,6 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const zod_1 = require("zod");
 const decorators_1 = require("../authz/decorators");
-const audit_service_1 = require("../audit/audit.service");
 const zod_pipe_1 = require("../common/zod.pipe");
 const owner_monitor_service_1 = require("./owner-monitor.service");
 const sf = zod_1.z.string().regex(/^\d{15,25}$/);
@@ -25,10 +24,8 @@ const msgQ = zod_1.z.object({ before: sf.optional(), after: sf.optional(), limit
 /** Owner-Seite: alle Kanäle + was geschrieben wird. Jeder Endpunkt prüft zusätzlich, dass der Aufrufer der Owner ist. */
 let OwnerMonitorController = class OwnerMonitorController {
     s;
-    audit;
-    constructor(s, audit) {
+    constructor(s) {
         this.s = s;
-        this.audit = audit;
     }
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     async me(a) { return { owner: await this.s.isOwner(a.userId) }; }
@@ -38,11 +35,8 @@ let OwnerMonitorController = class OwnerMonitorController {
     }
     async messages(a, id, q) {
         await this.s.assertOwner(a.userId);
-        const res = await this.s.messages(id, q);
-        // Öffnen eines Kanals protokollieren (nicht jedes automatische Nachladen)
-        if (!q.before && !q.after)
-            await this.audit.record(a, { action: 'owner.channel.view', module: 'admin', entityType: 'DiscordChannel', entityId: id, after: { guildId: res.guildId, name: res.channel.name } });
-        return res;
+        // bewusst kein Audit-Eintrag: das Audit-Log sehen auch andere (audit.view)
+        return this.s.messages(id, q);
     }
 };
 exports.OwnerMonitorController = OwnerMonitorController;
@@ -74,6 +68,6 @@ __decorate([
 exports.OwnerMonitorController = OwnerMonitorController = __decorate([
     (0, swagger_1.ApiTags)('owner'),
     (0, common_1.Controller)('owner'),
-    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService, audit_service_1.AuditService])
+    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService])
 ], OwnerMonitorController);
 //# sourceMappingURL=owner-monitor.controller.js.map

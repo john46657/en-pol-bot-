@@ -228,7 +228,7 @@ Auf der Login-Seite erscheint **„Mit Discord anmelden“**, sobald `DISCORD_CL
 Dashboard → *Verwaltung → Owner – Kanäle* (`/owner`). Links alle Server des Bots mit ihren Text-, Sprach- und Thread-Kanälen, rechts die Nachrichten des gewählten Kanals (Autor, Zeit, Antworten, Anhänge/Bilder, Embeds). Aktualisiert sich live alle 5 Sekunden (pausierbar), ältere Nachrichten lassen sich nachladen.
 
 - **Nur der Bot-Owner** sieht den Menüpunkt und kommt an die Daten – auch Systemadministratoren nicht. Geprüft wird bei jedem Abruf in der API: Das per Discord verknüpfte Konto muss der Besitzer der Bot-Anwendung sein (Discord Developer Portal; bei einem Team dessen Besitzer). Fest vorgeben geht mit `BOT_OWNER_ID=<deine Discord-ID>` in der `.env` der API. Für alle anderen antwortet die API mit „nicht gefunden“.
-- Nachrichten werden **nicht gespeichert**, sondern bei jedem Abruf mit `DISCORD_TOKEN` direkt bei Discord gelesen. Nur Kanäle der Server, die der Bot meldet. Das Öffnen eines Kanals steht im Audit-Log (`owner.channel.view`).
+- Nachrichten werden **nicht gespeichert**, sondern bei jedem Abruf mit `DISCORD_TOKEN` direkt bei Discord gelesen. Nur Kanäle der Server, die der Bot meldet. Es gibt bewusst keinen Audit-Eintrag – andere Admins sehen nicht, dass oder welche Kanäle du ansiehst.
 - Voraussetzungen: Der Bot braucht in den Kanälen „Kanal ansehen“ + „Nachrichtenverlauf lesen“ (sonst gibt es einen klaren Hinweis), und im Developer Portal muss der **Message Content Intent** an sein – ohne ihn kommen die Texte leer an (die Seite weist darauf hin).
 
 ## Neu: Discord-Nachrichten aus dem Dashboard

@@ -54,6 +54,8 @@ describe('Owner-Seite: nur der Bot-Owner', () => {
     expect(m.status).toBe(200);
     expect(m.body.messages.map((x: { content: string }) => x.content)).toEqual(['erste', 'zweite']);
     expect(m.body.messages[0].author.name).toBe('Max');
+    // bewusst kein Audit-Eintrag (das Audit-Log sehen auch andere Admins)
+    expect(await prisma.auditLog.count({ where: { action: { startsWith: 'owner.' } } })).toBe(0);
   });
 
   it('fehlende Bot-Rechte → verständlicher Fehler; fremde Kanal-IDs werden nicht abgefragt', async () => {
