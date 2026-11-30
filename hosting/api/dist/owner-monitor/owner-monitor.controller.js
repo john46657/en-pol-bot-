@@ -20,9 +20,11 @@ const zod_1 = require("zod");
 const decorators_1 = require("../authz/decorators");
 const guild_context_1 = require("../common/guild-context");
 const zod_pipe_1 = require("../common/zod.pipe");
+const errors_1 = require("../common/errors");
 const prisma_service_1 = require("../prisma/prisma.service");
 const owner_live_service_1 = require("./owner-live.service");
 const owner_monitor_service_1 = require("./owner-monitor.service");
+const owner_moderation_service_1 = require("./owner-moderation.service");
 const sf = zod_1.z.string().regex(/^\d{15,25}$/);
 const msgQ = zod_1.z.object({ before: sf.optional(), after: sf.optional(), limit: zod_1.z.coerce.number().int().min(1).max(100).default(50) });
 const sendBody = zod_1.z.object({ content: zod_1.z.string().trim().min(1, 'Nachricht ist leer.').max(2000, 'Höchstens 2000 Zeichen.'), replyTo: sf.optional(), allowEveryone: zod_1.z.boolean().optional() });
@@ -34,16 +36,32 @@ const presenceBody = zod_1.z.object({
     url: zod_1.z.string().trim().url().max(300).regex(/^https:\/\/(www\.)?(twitch\.tv|youtube\.com)\//, 'Streamen geht nur mit einem Twitch- oder YouTube-Link.').nullable(),
 }).refine((p) => p.activity === 'keine' || !!p.text, { message: 'Text für die Aktivität fehlt.', path: ['text'] })
     .refine((p) => p.activity !== 'streamt' || !!p.url, { message: 'Für „Streamt“ wird ein Twitch- oder YouTube-Link gebraucht.', path: ['url'] });
+const reason = zod_1.z.string().trim().max(400).optional();
+const content = zod_1.z.string().trim().min(1, 'Nachricht ist leer.').max(2000, 'Höchstens 2000 Zeichen.');
+const pinBody = zod_1.z.object({ pinned: zod_1.z.boolean() });
+const reactBody = zod_1.z.object({ emoji: zod_1.z.string().min(1).max(100).refine((e) => /^[^\s/]{1,20}$/u.test(e) || /^\w{1,32}:\d{15,25}$/.test(e), 'Ungültiges Emoji.'), add: zod_1.z.boolean() });
+const editBody = zod_1.z.object({ content });
+const membersQ = zod_1.z.object({ q: zod_1.z.string().max(100).default('') });
+const reasonBody = zod_1.z.object({ reason });
+const banBody = zod_1.z.object({ reason, deleteHours: zod_1.z.number().int().min(0).max(168).default(0) });
+const timeoutBody = zod_1.z.object({ minutes: zod_1.z.number().int().min(0).max(40_320), reason });
+const dmBody = zod_1.z.object({ content });
+const leaveBody = zod_1.z.object({ confirmName: zod_1.z.string().max(100) });
+const statsQ = zod_1.z.object({ guildId: sf.optional() });
+const logsQ = zod_1.z.object({ after: zod_1.z.coerce.number().int().min(0).optional(), source: zod_1.z.enum(['api', 'bot']).optional(), level: zod_1.z.enum(['error', 'warn']).optional(), limit: zod_1.z.coerce.number().int().min(1).max(2000).default(500) });
 /** Owner-Bereich: alle Kanäle, Live-Feed, Server, Bot. Jeder Endpunkt prüft zusätzlich, dass der Aufrufer der Bot-Owner ist. */
 let OwnerMonitorController = class OwnerMonitorController {
     s;
     live;
     prisma;
-    constructor(s, live, prisma) {
+    mod;
+    constructor(s, live, prisma, mod) {
         this.s = s;
         this.live = live;
         this.prisma = prisma;
+        this.mod = mod;
     }
+    owner(a) { return this.s.assertOwner(a.userId); }
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     async me(a) { return { owner: await this.s.isOwner(a.userId) }; }
     async channels(a) {
@@ -85,6 +103,35 @@ let OwnerMonitorController = class OwnerMonitorController {
         await (0, guild_context_1.runInGuild)(null, async () => await this.prisma.discordOutbox.create({ data: { type: 'bot.owner.restart', channelKey: 'announcements', payload: {} } }));
         return { queued: true };
     }
+    // ---- Nachrichten verwalten ----
+    async deleteMessage(a, id, mid) { await this.owner(a); await this.mod.deleteMessage(id, mid); }
+    async pin(a, id, mid, b) { await this.owner(a); await this.mod.pin(id, mid, b.pinned); }
+    async react(a, id, mid, b) { await this.owner(a); await this.mod.react(id, mid, b.emoji, b.add); }
+    async edit(a, id, mid, b) { await this.owner(a); await this.mod.edit(id, mid, b.content); }
+    // ---- Mitglieder & Moderation ----
+    async members(a, gid, q) { await this.owner(a); return this.mod.members(gid, q.q); }
+    async member(a, gid, uid) { await this.owner(a); return this.mod.member(gid, uid); }
+    async kick(a, gid, uid, b) { await this.owner(a); await this.mod.kick(gid, uid, b.reason); }
+    async ban(a, gid, uid, b) { await this.owner(a); await this.mod.ban(gid, uid, b); }
+    async timeout(a, gid, uid, b) { await this.owner(a); return this.mod.timeout(gid, uid, b.minutes, b.reason); }
+    async addRole(a, gid, uid, rid) { await this.owner(a); await this.mod.role(gid, uid, rid, true); }
+    async removeRole(a, gid, uid, rid) { await this.owner(a); await this.mod.role(gid, uid, rid, false); }
+    async bans(a, gid) { await this.owner(a); return this.mod.bans(gid); }
+    async unban(a, gid, uid) { await this.owner(a); await this.mod.unban(gid, uid); }
+    async dm(a, uid, b) { await this.owner(a); await this.mod.dm(uid, b.content); }
+    /** Bot verlässt den Server – nur mit exakt eingetipptem Servernamen. */
+    async leave(a, gid, b) {
+        await this.owner(a);
+        const g = (await this.s.channels()).guilds.find((x) => x.id === gid);
+        if (!g)
+            throw new errors_1.AppError('NOT_FOUND', 'Server nicht gefunden.');
+        if (b.confirmName.trim() !== g.name.trim())
+            throw new errors_1.AppError('VALIDATION_FAILED', 'Zur Bestätigung genau den Servernamen eintippen.');
+        await this.mod.leave(gid);
+    }
+    // ---- Statistik & Konsole ----
+    async stats(a, q) { await this.owner(a); return this.live.stats(q.guildId); }
+    async logs(a, q) { await this.owner(a); return this.live.logs.get(q); }
 };
 exports.OwnerMonitorController = OwnerMonitorController;
 __decorate([
@@ -168,10 +215,197 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], OwnerMonitorController.prototype, "restart", null);
+__decorate([
+    (0, common_1.Delete)('channels/:id/messages/:mid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('id', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('mid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "deleteMessage", null);
+__decorate([
+    (0, common_1.Put)('channels/:id/messages/:mid/pin'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('id', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('mid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(pinBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "pin", null);
+__decorate([
+    (0, common_1.Put)('channels/:id/messages/:mid/reactions'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('id', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('mid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(reactBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "react", null);
+__decorate([
+    (0, common_1.Patch)('channels/:id/messages/:mid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('id', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('mid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(editBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "edit", null);
+__decorate([
+    (0, common_1.Get)('guilds/:gid/members'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Query)((0, zod_pipe_1.zodBody)(membersQ))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "members", null);
+__decorate([
+    (0, common_1.Get)('guilds/:gid/members/:uid'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "member", null);
+__decorate([
+    (0, common_1.Post)('guilds/:gid/members/:uid/kick'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(reasonBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "kick", null);
+__decorate([
+    (0, common_1.Post)('guilds/:gid/members/:uid/ban'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(banBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "ban", null);
+__decorate([
+    (0, common_1.Post)('guilds/:gid/members/:uid/timeout'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Body)((0, zod_pipe_1.zodBody)(timeoutBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "timeout", null);
+__decorate([
+    (0, common_1.Put)('guilds/:gid/members/:uid/roles/:rid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Param)('rid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "addRole", null);
+__decorate([
+    (0, common_1.Delete)('guilds/:gid/members/:uid/roles/:rid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(3, (0, common_1.Param)('rid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "removeRole", null);
+__decorate([
+    (0, common_1.Get)('guilds/:gid/bans'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "bans", null);
+__decorate([
+    (0, common_1.Delete)('guilds/:gid/bans/:uid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "unban", null);
+__decorate([
+    (0, common_1.Post)('users/:uid/dm'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    (0, throttler_1.Throttle)({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 20, ttl: 60_000 } }),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('uid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Body)((0, zod_pipe_1.zodBody)(dmBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "dm", null);
+__decorate([
+    (0, common_1.Delete)('guilds/:gid'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('gid', (0, zod_pipe_1.zodBody)(sf))),
+    __param(2, (0, common_1.Body)((0, zod_pipe_1.zodBody)(leaveBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "leave", null);
+__decorate([
+    (0, common_1.Get)('stats'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Query)((0, zod_pipe_1.zodBody)(statsQ))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "stats", null);
+__decorate([
+    (0, common_1.Get)('logs'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Query)((0, zod_pipe_1.zodBody)(logsQ))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "logs", null);
 exports.OwnerMonitorController = OwnerMonitorController = __decorate([
     (0, swagger_1.ApiTags)('owner'),
     (0, common_1.Controller)('owner'),
-    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, prisma_service_1.PrismaService, owner_moderation_service_1.OwnerModerationService])
 ], OwnerMonitorController);
 const snippet = zod_1.z.string().max(4000).transform((t) => t.slice(0, 2000));
 const feedBody = zod_1.z.object({ messages: zod_1.z.array(zod_1.z.object({
@@ -186,6 +420,7 @@ const statusBody = zod_1.z.object({
     presence: zod_1.z.object({ status: zod_1.z.string().max(20), activity: zod_1.z.string().max(30), text: zod_1.z.string().max(128).nullable(), url: zod_1.z.string().max(300).nullable() }).nullable().catch(null),
     memoryMb: zod_1.z.number().min(0), node: zod_1.z.string().max(30), standalone: zod_1.z.boolean().catch(false),
 });
+const botLogsBody = zod_1.z.object({ lines: zod_1.z.array(zod_1.z.object({ at: zod_1.z.string().datetime(), level: zod_1.z.enum(['error', 'warn', 'info']), text: zod_1.z.string().max(4000) })).max(500) });
 /** Dienst-Endpunkte des Bots für den Owner-Bereich (Header `Authorization: Bot <BOT_API_TOKEN>`). */
 let OwnerBotController = class OwnerBotController {
     live;
@@ -194,6 +429,9 @@ let OwnerBotController = class OwnerBotController {
     }
     feed(b) { this.live.addMessages(b.messages); }
     status(b) { this.live.setStatus(b); }
+    /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
+    logs(b) { for (const l of b.lines)
+        this.live.logs.add('bot', l.text, l.level, l.at); }
 };
 exports.OwnerBotController = OwnerBotController;
 __decorate([
@@ -214,6 +452,15 @@ __decorate([
     __metadata("design:paramtypes", [void 0]),
     __metadata("design:returntype", void 0)
 ], OwnerBotController.prototype, "status", null);
+__decorate([
+    (0, decorators_1.BotService)(),
+    (0, common_1.Put)('logs'),
+    (0, common_1.HttpCode)(204),
+    __param(0, (0, common_1.Body)((0, zod_pipe_1.zodBody)(botLogsBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [void 0]),
+    __metadata("design:returntype", void 0)
+], OwnerBotController.prototype, "logs", null);
 exports.OwnerBotController = OwnerBotController = __decorate([
     (0, swagger_1.ApiTags)('bot'),
     (0, common_1.Controller)('bot/owner'),

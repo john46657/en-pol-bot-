@@ -1,7 +1,32 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.logLines = logLines;
+exports.captureOutput = captureOutput;
 exports.feedReport = feedReport;
 exports.startOwnerReporter = startOwnerReporter;
+const ANSI = /\u001b\[[0-9;]*m/g;
+const levelOf = (t, err) => (/\b(error|failed|fehler|uncaught|unhandled)\b/i.test(t) ? 'error' : /\b(warn|warning|hinweis)\b/i.test(t) || err ? 'warn' : 'info');
+/** Zeilen aus einer Ausgabe (geschwärzt) für die Owner-Konsole. */
+function logLines(chunk, err, redact, at = new Date().toISOString()) {
+    return redact(chunk.replace(ANSI, '')).split(/\r?\n/).map((t) => t.trimEnd()).filter(Boolean).map((t) => ({ at, level: levelOf(t, err), text: t.slice(0, 2000) }));
+}
+let captured = false;
+/** stdout/stderr des Bots zusätzlich mitschneiden (Ausgabe bleibt unverändert). */
+function captureOutput(onLines, redact) {
+    if (captured)
+        return;
+    captured = true;
+    for (const [err, stream] of [[false, process.stdout], [true, process.stderr]]) {
+        const orig = stream.write.bind(stream);
+        stream.write = ((chunk, ...rest) => {
+            try {
+                onLines(logLines(typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk), err, redact));
+            }
+            catch { /* nie stören */ }
+            return orig(chunk, ...rest);
+        });
+    }
+}
 function feedReport(m) {
     if (!m.guild)
         return null; // keine Direktnachrichten
@@ -17,9 +42,16 @@ function feedReport(m) {
  */
 function startOwnerReporter(api, status, log = console.log, timers = { flushMs: 2_000, statusMs: 30_000 }) {
     let queue = [];
+    let logs = [];
     let busy = false;
     let warned = false;
     const flush = async () => {
+        if (logs.length) {
+            const batch = logs.slice(0, 500);
+            logs = logs.slice(batch.length);
+            // Logs bewusst ohne Wiederholung: lieber Zeilen verlieren als den Bot ausbremsen
+            await api.service('PUT', '/bot/owner/logs', { lines: batch }).catch(() => undefined);
+        }
         if (busy || !queue.length)
             return;
         busy = true;
@@ -51,6 +83,8 @@ function startOwnerReporter(api, status, log = console.log, timers = { flushMs: 
             if (queue.length > 400)
                 queue = queue.slice(-200);
         } },
+        log(lines) { logs.push(...lines); if (logs.length > 1000)
+            logs = logs.slice(-500); },
         flush, sendStatus,
         stop() { clearInterval(a); clearInterval(b); },
     };

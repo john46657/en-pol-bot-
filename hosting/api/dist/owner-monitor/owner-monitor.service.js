@@ -95,6 +95,9 @@ let OwnerMonitorService = class OwnerMonitorService {
         };
     }
     /** Gehört der Kanal zu einem der Bot-Server? (keine beliebigen Kanal-IDs abfragen) */
+    /** Benutzer-ID des Bots (= Anwendungs-ID). */
+    async botUserId() { return (await this.application())?.appId ?? null; }
+    async knownChannel(channelId) { return this.known(channelId); }
     async known(channelId) {
         const { guilds } = await this.channels();
         const g = guilds.find((x) => x.channels.some((c) => c.id === channelId));
@@ -132,7 +135,7 @@ let OwnerMonitorService = class OwnerMonitorService {
         const messages = raw.map((m) => this.map(m)).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
         // Ohne „Message Content Intent“ liefert Discord leere Inhalte
         const contentHidden = raw.length > 0 && raw.every((m) => !m.content && !m.attachments?.length && !m.embeds?.length && !m.sticker_items?.length && NORMAL.has(m.type) && !m.author.bot);
-        return { guildId: guild.id, channel, messages, contentHidden };
+        return { guildId: guild.id, channel, messages, contentHidden, botId: await this.botUserId() };
     }
     /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
     async send(channelId, b) {
@@ -203,6 +206,8 @@ let OwnerMonitorService = class OwnerMonitorService {
             stickers: (m.sticker_items ?? []).map((s) => s.name),
             replyTo: ref ? { id: ref.id, author: name(ref.author), content: (ref.content ?? '').slice(0, 140) } : null,
             system: !NORMAL.has(m.type),
+            // `emoji`: so wie die Discord-API es zum Reagieren erwartet (Unicode oder name:id)
+            reactions: (m.reactions ?? []).map((r) => ({ emoji: r.emoji.id ? `${r.emoji.name ?? 'emoji'}:${r.emoji.id}` : r.emoji.name ?? '?', label: r.emoji.id ? `:${r.emoji.name ?? 'emoji'}:` : r.emoji.name ?? '?', count: r.count, me: r.me })),
         };
     }
 };

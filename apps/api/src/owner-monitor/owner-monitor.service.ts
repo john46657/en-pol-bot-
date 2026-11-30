@@ -18,6 +18,7 @@ export interface OwnerMessage {
   stickers: string[];
   replyTo: { id: string; author: string; content: string } | null;
   system: boolean;
+  reactions: { emoji: string; label: string; count: number; me: boolean }[];
 }
 
 interface RawUser { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean }
@@ -28,6 +29,7 @@ interface RawMessage {
   embeds?: { title?: string; description?: string; url?: string; color?: number; image?: { url: string }; thumbnail?: { url: string } }[];
   sticker_items?: { name: string }[];
   referenced_message?: RawMessage | null;
+  reactions?: { emoji: { id: string | null; name: string | null; animated?: boolean }; count: number; me: boolean }[];
 }
 
 const avatarUrl = (u: RawUser) => (u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null);
@@ -99,6 +101,10 @@ export class OwnerMonitorService {
   }
 
   /** Gehört der Kanal zu einem der Bot-Server? (keine beliebigen Kanal-IDs abfragen) */
+  /** Benutzer-ID des Bots (= Anwendungs-ID). */
+  async botUserId(): Promise<string | null> { return (await this.application())?.appId ?? null; }
+  async knownChannel(channelId: string) { return this.known(channelId); }
+
   private async known(channelId: string) {
     const { guilds } = await this.channels();
     const g = guilds.find((x) => x.channels.some((c) => c.id === channelId));
@@ -128,7 +134,7 @@ export class OwnerMonitorService {
     const messages = raw.map((m) => this.map(m)).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     // Ohne „Message Content Intent“ liefert Discord leere Inhalte
     const contentHidden = raw.length > 0 && raw.every((m) => !m.content && !m.attachments?.length && !m.embeds?.length && !m.sticker_items?.length && NORMAL.has(m.type) && !m.author.bot);
-    return { guildId: guild.id, channel, messages, contentHidden };
+    return { guildId: guild.id, channel, messages, contentHidden, botId: await this.botUserId() };
   }
 
   /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
@@ -192,6 +198,8 @@ export class OwnerMonitorService {
       stickers: (m.sticker_items ?? []).map((s) => s.name),
       replyTo: ref ? { id: ref.id, author: name(ref.author), content: (ref.content ?? '').slice(0, 140) } : null,
       system: !NORMAL.has(m.type),
+      // `emoji`: so wie die Discord-API es zum Reagieren erwartet (Unicode oder name:id)
+      reactions: (m.reactions ?? []).map((r) => ({ emoji: r.emoji.id ? `${r.emoji.name ?? 'emoji'}:${r.emoji.id}` : r.emoji.name ?? '?', label: r.emoji.id ? `:${r.emoji.name ?? 'emoji'}:` : r.emoji.name ?? '?', count: r.count, me: r.me })),
     };
   }
 }

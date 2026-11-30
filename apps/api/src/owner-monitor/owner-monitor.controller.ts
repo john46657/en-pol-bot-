@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
@@ -6,9 +6,11 @@ import { BotService, CurrentActor, RequirePermission } from '../authz/decorators
 import type { Actor } from '../audit/audit.service';
 import { runInGuild } from '../common/guild-context';
 import { zodBody } from '../common/zod.pipe';
+import { AppError } from '../common/errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { OwnerLiveService } from './owner-live.service';
 import { OwnerMonitorService } from './owner-monitor.service';
+import { OwnerModerationService } from './owner-moderation.service';
 
 const sf = z.string().regex(/^\d{15,25}$/);
 const msgQ = z.object({ before: sf.optional(), after: sf.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) });
@@ -22,11 +24,26 @@ const presenceBody = z.object({
 }).refine((p) => p.activity === 'keine' || !!p.text, { message: 'Text für die Aktivität fehlt.', path: ['text'] })
   .refine((p) => p.activity !== 'streamt' || !!p.url, { message: 'Für „Streamt“ wird ein Twitch- oder YouTube-Link gebraucht.', path: ['url'] });
 
+const reason = z.string().trim().max(400).optional();
+const content = z.string().trim().min(1, 'Nachricht ist leer.').max(2000, 'Höchstens 2000 Zeichen.');
+const pinBody = z.object({ pinned: z.boolean() });
+const reactBody = z.object({ emoji: z.string().min(1).max(100).refine((e) => /^[^\s/]{1,20}$/u.test(e) || /^\w{1,32}:\d{15,25}$/.test(e), 'Ungültiges Emoji.'), add: z.boolean() });
+const editBody = z.object({ content });
+const membersQ = z.object({ q: z.string().max(100).default('') });
+const reasonBody = z.object({ reason });
+const banBody = z.object({ reason, deleteHours: z.number().int().min(0).max(168).default(0) });
+const timeoutBody = z.object({ minutes: z.number().int().min(0).max(40_320), reason });
+const dmBody = z.object({ content });
+const leaveBody = z.object({ confirmName: z.string().max(100) });
+const statsQ = z.object({ guildId: sf.optional() });
+const logsQ = z.object({ after: z.coerce.number().int().min(0).optional(), source: z.enum(['api', 'bot']).optional(), level: z.enum(['error', 'warn']).optional(), limit: z.coerce.number().int().min(1).max(2000).default(500) });
+
 /** Owner-Bereich: alle Kanäle, Live-Feed, Server, Bot. Jeder Endpunkt prüft zusätzlich, dass der Aufrufer der Bot-Owner ist. */
 @ApiTags('owner')
 @Controller('owner')
 export class OwnerMonitorController {
-  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService) {}
+  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService, private readonly mod: OwnerModerationService) {}
+  private owner(a: Actor) { return this.s.assertOwner(a.userId); }
 
   /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
   @Get('me') async me(@CurrentActor() a: Actor) { return { owner: await this.s.isOwner(a.userId) }; }
@@ -85,6 +102,54 @@ export class OwnerMonitorController {
     await runInGuild(null, async () => await this.prisma.discordOutbox.create({ data: { type: 'bot.owner.restart', channelKey: 'announcements', payload: {} } }));
     return { queued: true };
   }
+
+  // ---- Nachrichten verwalten ----
+  @Delete('channels/:id/messages/:mid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async deleteMessage(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Param('mid', zodBody(sf)) mid: string) { await this.owner(a); await this.mod.deleteMessage(id, mid); }
+  @Put('channels/:id/messages/:mid/pin') @HttpCode(204) @RequirePermission('dashboard.view')
+  async pin(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Param('mid', zodBody(sf)) mid: string, @Body(zodBody(pinBody)) b: z.infer<typeof pinBody>) { await this.owner(a); await this.mod.pin(id, mid, b.pinned); }
+  @Put('channels/:id/messages/:mid/reactions') @HttpCode(204) @RequirePermission('dashboard.view')
+  async react(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Param('mid', zodBody(sf)) mid: string, @Body(zodBody(reactBody)) b: z.infer<typeof reactBody>) { await this.owner(a); await this.mod.react(id, mid, b.emoji, b.add); }
+  @Patch('channels/:id/messages/:mid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async edit(@CurrentActor() a: Actor, @Param('id', zodBody(sf)) id: string, @Param('mid', zodBody(sf)) mid: string, @Body(zodBody(editBody)) b: z.infer<typeof editBody>) { await this.owner(a); await this.mod.edit(id, mid, b.content); }
+
+  // ---- Mitglieder & Moderation ----
+  @Get('guilds/:gid/members') @RequirePermission('dashboard.view')
+  async members(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Query(zodBody(membersQ)) q: z.infer<typeof membersQ>) { await this.owner(a); return this.mod.members(gid, q.q); }
+  @Get('guilds/:gid/members/:uid') @RequirePermission('dashboard.view')
+  async member(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string) { await this.owner(a); return this.mod.member(gid, uid); }
+  @Post('guilds/:gid/members/:uid/kick') @HttpCode(204) @RequirePermission('dashboard.view')
+  async kick(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string, @Body(zodBody(reasonBody)) b: z.infer<typeof reasonBody>) { await this.owner(a); await this.mod.kick(gid, uid, b.reason); }
+  @Post('guilds/:gid/members/:uid/ban') @HttpCode(204) @RequirePermission('dashboard.view')
+  async ban(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string, @Body(zodBody(banBody)) b: z.infer<typeof banBody>) { await this.owner(a); await this.mod.ban(gid, uid, b); }
+  @Post('guilds/:gid/members/:uid/timeout') @RequirePermission('dashboard.view')
+  async timeout(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string, @Body(zodBody(timeoutBody)) b: z.infer<typeof timeoutBody>) { await this.owner(a); return this.mod.timeout(gid, uid, b.minutes, b.reason); }
+  @Put('guilds/:gid/members/:uid/roles/:rid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async addRole(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string, @Param('rid', zodBody(sf)) rid: string) { await this.owner(a); await this.mod.role(gid, uid, rid, true); }
+  @Delete('guilds/:gid/members/:uid/roles/:rid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async removeRole(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string, @Param('rid', zodBody(sf)) rid: string) { await this.owner(a); await this.mod.role(gid, uid, rid, false); }
+  @Get('guilds/:gid/bans') @RequirePermission('dashboard.view')
+  async bans(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string) { await this.owner(a); return this.mod.bans(gid); }
+  @Delete('guilds/:gid/bans/:uid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async unban(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Param('uid', zodBody(sf)) uid: string) { await this.owner(a); await this.mod.unban(gid, uid); }
+  @Post('users/:uid/dm') @HttpCode(204) @RequirePermission('dashboard.view') @Throttle({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 20, ttl: 60_000 } })
+  async dm(@CurrentActor() a: Actor, @Param('uid', zodBody(sf)) uid: string, @Body(zodBody(dmBody)) b: z.infer<typeof dmBody>) { await this.owner(a); await this.mod.dm(uid, b.content); }
+
+  /** Bot verlässt den Server – nur mit exakt eingetipptem Servernamen. */
+  @Delete('guilds/:gid') @HttpCode(204) @RequirePermission('dashboard.view')
+  async leave(@CurrentActor() a: Actor, @Param('gid', zodBody(sf)) gid: string, @Body(zodBody(leaveBody)) b: z.infer<typeof leaveBody>) {
+    await this.owner(a);
+    const g = (await this.s.channels()).guilds.find((x) => x.id === gid);
+    if (!g) throw new AppError('NOT_FOUND', 'Server nicht gefunden.');
+    if (b.confirmName.trim() !== g.name.trim()) throw new AppError('VALIDATION_FAILED', 'Zur Bestätigung genau den Servernamen eintippen.');
+    await this.mod.leave(gid);
+  }
+
+  // ---- Statistik & Konsole ----
+  @Get('stats') @RequirePermission('dashboard.view')
+  async stats(@CurrentActor() a: Actor, @Query(zodBody(statsQ)) q: z.infer<typeof statsQ>) { await this.owner(a); return this.live.stats(q.guildId); }
+  @Get('logs') @RequirePermission('dashboard.view')
+  async logs(@CurrentActor() a: Actor, @Query(zodBody(logsQ)) q: z.infer<typeof logsQ>) { await this.owner(a); return this.live.logs.get(q); }
 }
 
 const snippet = z.string().max(4000).transform((t) => t.slice(0, 2000));
@@ -101,6 +166,8 @@ const statusBody = z.object({
   memoryMb: z.number().min(0), node: z.string().max(30), standalone: z.boolean().catch(false),
 });
 
+const botLogsBody = z.object({ lines: z.array(z.object({ at: z.string().datetime(), level: z.enum(['error', 'warn', 'info']), text: z.string().max(4000) })).max(500) });
+
 /** Dienst-Endpunkte des Bots für den Owner-Bereich (Header `Authorization: Bot <BOT_API_TOKEN>`). */
 @ApiTags('bot')
 @Controller('bot/owner')
@@ -108,4 +175,6 @@ export class OwnerBotController {
   constructor(private readonly live: OwnerLiveService) {}
   @BotService() @Put('feed') @HttpCode(204) feed(@Body(zodBody(feedBody)) b: z.infer<typeof feedBody>) { this.live.addMessages(b.messages); }
   @BotService() @Put('status') @HttpCode(204) status(@Body(zodBody(statusBody)) b: z.infer<typeof statusBody>) { this.live.setStatus(b); }
+  /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
+  @BotService() @Put('logs') @HttpCode(204) logs(@Body(zodBody(botLogsBody)) b: z.infer<typeof botLogsBody>) { for (const l of b.lines) this.live.logs.add('bot', l.text, l.level, l.at); }
 }

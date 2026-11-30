@@ -51,6 +51,12 @@ export interface OwnerMessage {
         content: string;
     } | null;
     system: boolean;
+    reactions: {
+        emoji: string;
+        label: string;
+        count: number;
+        me: boolean;
+    }[];
 }
 /**
  * Owner-Monitor: alle Kanäle der Bot-Server und deren Nachrichten. Ausschließlich für den Owner (globaler Systemadministrator);
@@ -78,6 +84,12 @@ export declare class OwnerMonitorService {
         botReady: boolean;
     }>;
     /** Gehört der Kanal zu einem der Bot-Server? (keine beliebigen Kanal-IDs abfragen) */
+    /** Benutzer-ID des Bots (= Anwendungs-ID). */
+    botUserId(): Promise<string | null>;
+    knownChannel(channelId: string): Promise<{
+        guild: OwnerGuild;
+        channel: OwnerChannel;
+    }>;
     private known;
     messages(channelId: string, q: {
         before?: string;
@@ -88,6 +100,7 @@ export declare class OwnerMonitorService {
         channel: OwnerChannel;
         messages: OwnerMessage[];
         contentHidden: boolean;
+        botId: string | null;
     }>;
     /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
     send(channelId: string, b: {

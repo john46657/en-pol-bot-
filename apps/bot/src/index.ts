@@ -19,7 +19,7 @@ import { guildIds, loadConfig, loadDotEnv } from './config';
 import { errorReply, type ButtonSpec, type EmbedData, type ModalSpec, type Reply, type SelectSpec } from './format';
 import { createLive } from './live';
 import { startOutboxLoop } from './outbox';
-import { startOwnerReporter, type FeedSource } from './owner-report';
+import { captureOutput, startOwnerReporter, type FeedSource } from './owner-report';
 import type { DiscordConfig, Platform } from './platform';
 import { robloxCheck, robloxLookup } from './roblox';
 import { createWelcome, type MemberEvent } from './welcome';
@@ -36,7 +36,7 @@ import { BotBackupService, defaultBackupDir, fsBackupFiles, insideProduction } f
 import { authorize, type AccessDeps, type MemberAccess } from './access';
 import { brandReply, moduleOfCommand, visibleCommands } from './branding';
 import type { GuildSnapshot } from './diagnostics';
-import { installLogRedaction, registerSecrets } from './safety';
+import { installLogRedaction, redact, registerSecrets } from './safety';
 import { cooldownText, createCooldowns } from './cooldown';
 import type { BotRuntime } from './commands/types';
 import { restorePresence, toPresenceData, type BotProfileActions, type SavedPresence } from './commands/bot-profile';
@@ -786,6 +786,8 @@ function wireReady(client0: Client) {
     wsPing: Math.round(client.ws.ping), uptimeSec: Math.round(process.uptime()), guilds: client.guilds.cache.size, intents: { ...intents },
     presence: currentPresence, memoryMb: Math.round(process.memoryUsage().rss / 1048576), node: process.version, standalone: process.env.NEXUS_SUPERVISED !== '1',
   }));
+  // Owner-Konsole: Bot-Ausgaben (geschwärzt) mitschicken
+  captureOutput((l) => ownerFeed?.log(l), redact);
   startOutboxLoop(api, async (channelId, embeds, buttons, opts) => {
     const ch = await client.channels.fetch(channelId);
     if (!ch?.isSendable()) throw new Error(`channel ${channelId} is not a text channel the bot can post in`);

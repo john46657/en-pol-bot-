@@ -22,6 +22,29 @@ export interface BotStatusReport {
   memoryMb: number; node: string; standalone: boolean;
 }
 
+export interface LogReport { at: string; level: 'error' | 'warn' | 'info'; text: string }
+const ANSI = /\u001b\[[0-9;]*m/g;
+const levelOf = (t: string, err: boolean): LogReport['level'] => (/\b(error|failed|fehler|uncaught|unhandled)\b/i.test(t) ? 'error' : /\b(warn|warning|hinweis)\b/i.test(t) || err ? 'warn' : 'info');
+
+/** Zeilen aus einer Ausgabe (geschwärzt) für die Owner-Konsole. */
+export function logLines(chunk: string, err: boolean, redact: (t: string) => string, at = new Date().toISOString()): LogReport[] {
+  return redact(chunk.replace(ANSI, '')).split(/\r?\n/).map((t) => t.trimEnd()).filter(Boolean).map((t) => ({ at, level: levelOf(t, err), text: t.slice(0, 2000) }));
+}
+
+let captured = false;
+/** stdout/stderr des Bots zusätzlich mitschneiden (Ausgabe bleibt unverändert). */
+export function captureOutput(onLines: (l: LogReport[]) => void, redact: (t: string) => string) {
+  if (captured) return;
+  captured = true;
+  for (const [err, stream] of [[false, process.stdout], [true, process.stderr]] as const) {
+    const orig = stream.write.bind(stream) as (...a: unknown[]) => boolean;
+    stream.write = ((chunk: unknown, ...rest: unknown[]) => {
+      try { onLines(logLines(typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk), err, redact)); } catch { /* nie stören */ }
+      return orig(chunk, ...rest);
+    }) as typeof stream.write;
+  }
+}
+
 export function feedReport(m: FeedSource): FeedReport | null {
   if (!m.guild) return null; // keine Direktnachrichten
   return {
@@ -37,9 +60,16 @@ export function feedReport(m: FeedSource): FeedReport | null {
  */
 export function startOwnerReporter(api: Api, status: () => BotStatusReport, log: (m: string) => void = console.log, timers = { flushMs: 2_000, statusMs: 30_000 }) {
   let queue: FeedReport[] = [];
+  let logs: LogReport[] = [];
   let busy = false;
   let warned = false;
   const flush = async () => {
+    if (logs.length) {
+      const batch = logs.slice(0, 500);
+      logs = logs.slice(batch.length);
+      // Logs bewusst ohne Wiederholung: lieber Zeilen verlieren als den Bot ausbremsen
+      await api.service('PUT', '/bot/owner/logs', { lines: batch }).catch(() => undefined);
+    }
     if (busy || !queue.length) return;
     busy = true;
     const batch = queue.slice(0, 200);
@@ -59,6 +89,7 @@ export function startOwnerReporter(api: Api, status: () => BotStatusReport, log:
   setTimeout(sendStatus, 3_000).unref?.();
   return {
     push(m: FeedSource) { const r = feedReport(m); if (r) { queue.push(r); if (queue.length > 400) queue = queue.slice(-200); } },
+    log(lines: LogReport[]) { logs.push(...lines); if (logs.length > 1000) logs = logs.slice(-500); },
     flush, sendStatus,
     stop() { clearInterval(a); clearInterval(b); },
   };
