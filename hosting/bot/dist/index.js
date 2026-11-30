@@ -15,6 +15,7 @@ const config_1 = require("./config");
 const format_1 = require("./format");
 const live_1 = require("./live");
 const outbox_1 = require("./outbox");
+const owner_report_1 = require("./owner-report");
 const roblox_1 = require("./roblox");
 const welcome_1 = require("./welcome");
 const backup_1 = require("./backup");
@@ -467,6 +468,8 @@ const botProfile = {
 };
 /** Zuletzt gesetzter Status – nach einer neuen Verbindung wieder setzen. */
 let currentPresence = null;
+/** Owner-Bereich im Dashboard: Live-Feed + Bot-Status (startet mit dem Bot). */
+let ownerFeed = null;
 const DENIED = (0, format_1.errorReply)('Die Rechteprüfung ist fehlgeschlagen – Aktion aus Sicherheitsgründen abgelehnt. Bitte erneut versuchen.');
 /** Modul eines Buttons/Menüs (Präfix) – für ausgeblendete Module im Bot. */
 const INTERACTION_MODULES = { duty: 'shift_logs', shift: 'shift_logs', leave: 'personnel', trn: 'personnel', exam: 'personnel', quali: 'applications', support: 'support', tk: 'support', cad: 'cad', rwreq: 'communication', drep: 'reports' };
@@ -802,6 +805,7 @@ function wire(c) {
     // Direktnachrichten: Antworten auf Bewerbungsfragen (Bewerbung bei EN Polizei und Qualifikationen)
     c.on('messageCreate', (m) => {
         if (m.inGuild()) {
+            ownerFeed?.push(m);
             void tickets.onMessage(m);
             return;
         } // Verlauf der Support-Tickets
@@ -912,6 +916,12 @@ function wireReady(client0) {
         c.on('guildCreate', (g) => { console.log(`added to server ${g.name}`); void register(g.id, g.name); });
         // Teamliste und Voice-Widget im Dashboard (alle 5 s und bei Änderungen)
         const presence = (0, presence_1.startPresenceReporter)(() => client, api, { members: intents.members, presences: intents.presences });
+        ownerFeed?.stop();
+        ownerFeed = (0, owner_report_1.startOwnerReporter)(api, () => ({
+            ready: client.isReady(), tag: client.user?.tag ?? null, id: client.user?.id ?? null, avatar: client.user?.displayAvatarURL({ size: 128 }) ?? null,
+            wsPing: Math.round(client.ws.ping), uptimeSec: Math.round(process.uptime()), guilds: client.guilds.cache.size, intents: { ...intents },
+            presence: currentPresence, memoryMb: Math.round(process.memoryUsage().rss / 1048576), node: process.version, standalone: process.env.NEXUS_SUPERVISED !== '1',
+        }));
         (0, outbox_1.startOutboxLoop)(api, async (channelId, embeds, buttons, opts) => {
             const ch = await client.channels.fetch(channelId);
             if (!ch?.isSendable())
@@ -1026,6 +1036,20 @@ function wireReady(client0) {
             if (type === 'mb.fetch') {
                 // Embed Builder: Nachricht per Link laden (nur lesen; ob sie bearbeitet werden darf, entscheidet die API)
                 await (0, message_builder_1.runMbFetch)(api, String(p.id ?? ''), (0, message_builder_discord_1.mbFetchDiscord)(client));
+                return true;
+            }
+            if (type === 'bot.owner.presence') {
+                // Owner-Bereich: Status-Text setzen (wie /botprofil status) und für Neustarts merken
+                const next = { status: p.status, activity: p.activity, text: typeof p.text === 'string' ? p.text : null, url: typeof p.url === 'string' ? p.url : null };
+                await botProfile.setPresence(next);
+                await botProfile.savePresence(next);
+                ownerFeed?.sendStatus();
+                return true;
+            }
+            if (type === 'bot.owner.restart') {
+                // erst quittieren lassen (sonst käme der Auftrag nach dem Neustart wieder), dann sauber beenden
+                console.log('owner: restart requested from the dashboard');
+                setTimeout(() => void client.destroy().finally(() => process.exit(0)), 3_000).unref();
                 return true;
             }
             if (type === 'bot.radio.rolesync') {

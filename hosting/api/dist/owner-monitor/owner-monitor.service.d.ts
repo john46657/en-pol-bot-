@@ -1,5 +1,6 @@
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { OwnerLiveService } from './owner-live.service';
 export interface OwnerChannel {
     id: string;
     name: string;
@@ -58,14 +59,17 @@ export interface OwnerMessage {
 export declare class OwnerMonitorService {
     private readonly discord;
     private readonly prisma;
+    private readonly live;
     private readonly env;
     private ownerCache;
-    constructor(discord: DiscordService, prisma: PrismaService);
+    constructor(discord: DiscordService, prisma: PrismaService, live: OwnerLiveService);
     /**
      * Discord-ID des Bot-Owners: `BOT_OWNER_ID` aus der .env, sonst der Besitzer der Bot-Anwendung laut Discord
      * (bei einem Entwickler-Team dessen Besitzer). Bewusst KEINE Rolle – auch Systemadministratoren kommen nicht rein.
      */
     ownerDiscordId(): Promise<string | null>;
+    /** Bot-Anwendung laut Discord (Besitzer + Anwendungs-ID), 10 Minuten zwischengespeichert. */
+    private application;
     /** Ist dieser Benutzer (über sein verknüpftes Discord-Konto) der Bot-Owner? */
     isOwner(userId: string | null | undefined): Promise<boolean>;
     assertOwner(userId: string | null | undefined): Promise<void>;
@@ -84,6 +88,41 @@ export declare class OwnerMonitorService {
         channel: OwnerChannel;
         messages: OwnerMessage[];
         contentHidden: boolean;
+    }>;
+    /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
+    send(channelId: string, b: {
+        content: string;
+        replyTo?: string;
+        allowEveryone?: boolean;
+    }): Promise<OwnerMessage>;
+    /** Server-Übersicht: gemeldete Server + Mitgliederzahlen von Discord + Einladungslink des Bots. */
+    servers(): Promise<{
+        servers: {
+            id: string;
+            name: string;
+            icon: string | null;
+            createdAt: string;
+            members: number | null;
+            online: number | null;
+            ownerId: string | null;
+            boostTier: number | null;
+            textChannels: number;
+            voiceChannels: number;
+            threads: number;
+            roles: number;
+            noAccess: string[];
+            reachable: boolean;
+        }[];
+        invite: string | null;
+        bot: {
+            online: boolean;
+            reportedAt: null;
+            report: null;
+        } | {
+            online: boolean;
+            reportedAt: string;
+            report: import("./owner-live.service").BotStatusReport;
+        };
     }>;
     private map;
 }

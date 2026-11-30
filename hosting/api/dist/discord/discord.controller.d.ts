@@ -70,6 +70,11 @@ declare const guildsBody: z.ZodObject<{
             name: string;
             position: number;
         }[];
+        threads?: {
+            id: string;
+            name: string;
+            parentId: string;
+        }[] | undefined;
         forums?: {
             id: string;
             bot?: {
@@ -80,19 +85,14 @@ declare const guildsBody: z.ZodObject<{
                 createThreads?: boolean | undefined;
             } | undefined;
         }[] | undefined;
-        threads?: {
-            id: string;
-            name: string;
-            parentId: string;
-        }[] | undefined;
     }, {
         id: string;
         name: string;
         channels: unknown[];
         roles: unknown[];
         icon?: unknown;
-        forums?: unknown[] | undefined;
         threads?: unknown[] | undefined;
+        forums?: unknown[] | undefined;
     }>, "many">;
 }, "strip", z.ZodTypeAny, {
     guilds: {
@@ -118,6 +118,11 @@ declare const guildsBody: z.ZodObject<{
             name: string;
             position: number;
         }[];
+        threads?: {
+            id: string;
+            name: string;
+            parentId: string;
+        }[] | undefined;
         forums?: {
             id: string;
             bot?: {
@@ -128,11 +133,6 @@ declare const guildsBody: z.ZodObject<{
                 createThreads?: boolean | undefined;
             } | undefined;
         }[] | undefined;
-        threads?: {
-            id: string;
-            name: string;
-            parentId: string;
-        }[] | undefined;
     }[];
 }, {
     guilds: {
@@ -141,8 +141,8 @@ declare const guildsBody: z.ZodObject<{
         channels: unknown[];
         roles: unknown[];
         icon?: unknown;
-        forums?: unknown[] | undefined;
         threads?: unknown[] | undefined;
+        forums?: unknown[] | undefined;
     }[];
 }>;
 declare const redeem: z.ZodObject<{

@@ -16,6 +16,7 @@ const guild_context_1 = require("../common/guild-context");
 const env_1 = require("../config/env");
 const discord_service_1 = require("../discord/discord.service");
 const prisma_service_1 = require("../prisma/prisma.service");
+const owner_live_service_1 = require("./owner-live.service");
 const API = 'https://discord.com/api/v10';
 const avatarUrl = (u) => (u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null);
 /** Nachrichtentypen, die normale Inhalte sind (Standard, Antwort, Slash-Befehl, Kontextmenü). */
@@ -27,11 +28,13 @@ const NORMAL = new Set([0, 19, 20, 23]);
 let OwnerMonitorService = class OwnerMonitorService {
     discord;
     prisma;
+    live;
     env = (0, env_1.loadEnv)();
     ownerCache = null;
-    constructor(discord, prisma) {
+    constructor(discord, prisma, live) {
         this.discord = discord;
         this.prisma = prisma;
+        this.live = live;
     }
     /**
      * Discord-ID des Bot-Owners: `BOT_OWNER_ID` aus der .env, sonst der Besitzer der Bot-Anwendung laut Discord
@@ -40,22 +43,25 @@ let OwnerMonitorService = class OwnerMonitorService {
     async ownerDiscordId() {
         if (this.env.BOT_OWNER_ID)
             return this.env.BOT_OWNER_ID;
+        return (await this.application())?.id ?? null;
+    }
+    /** Bot-Anwendung laut Discord (Besitzer + Anwendungs-ID), 10 Minuten zwischengespeichert. */
+    async application() {
         const token = this.env.DISCORD_TOKEN;
         if (!token)
             return null;
         if (this.ownerCache && Date.now() - this.ownerCache.at < 10 * 60_000)
-            return this.ownerCache.id;
+            return this.ownerCache;
         try {
             const r = await fetch(`${API}/oauth2/applications/@me`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
             if (!r.ok)
-                return this.ownerCache?.id ?? null;
+                return this.ownerCache;
             const app = (await r.json());
-            const id = app.team?.owner_user_id ?? app.owner?.id ?? null;
-            this.ownerCache = { at: Date.now(), id };
-            return id;
+            this.ownerCache = { at: Date.now(), id: app.team?.owner_user_id ?? app.owner?.id ?? null, appId: app.id ?? null };
+            return this.ownerCache;
         }
         catch {
-            return this.ownerCache?.id ?? null;
+            return this.ownerCache;
         }
     }
     /** Ist dieser Benutzer (über sein verknüpftes Discord-Konto) der Bot-Owner? */
@@ -128,6 +134,64 @@ let OwnerMonitorService = class OwnerMonitorService {
         const contentHidden = raw.length > 0 && raw.every((m) => !m.content && !m.attachments?.length && !m.embeds?.length && !m.sticker_items?.length && NORMAL.has(m.type) && !m.author.bot);
         return { guildId: guild.id, channel, messages, contentHidden };
     }
+    /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
+    async send(channelId, b) {
+        const { channel } = await this.known(channelId);
+        const token = this.env.DISCORD_TOKEN;
+        if (!token)
+            throw new errors_1.AppError('CAPABILITY_UNAVAILABLE', 'DISCORD_TOKEN ist in der API nicht gesetzt.');
+        const body = {
+            content: b.content,
+            allowed_mentions: { parse: b.allowEveryone ? ['users', 'roles', 'everyone'] : ['users', 'roles'], replied_user: true },
+            ...(b.replyTo ? { message_reference: { message_id: b.replyTo, fail_if_not_exists: false } } : {}),
+        };
+        let r;
+        try {
+            r = await fetch(`${API}/channels/${channelId}/messages`, { method: 'POST', headers: { authorization: `Bot ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+        }
+        catch {
+            throw new errors_1.AppError('CAPABILITY_UNAVAILABLE', 'Discord ist gerade nicht erreichbar.');
+        }
+        if (r.status === 403)
+            throw new errors_1.AppError('PERMISSION_DENIED', `Der Bot darf in #${channel.name} nicht schreiben (Recht „Nachrichten senden“ fehlt).`);
+        if (r.status === 429)
+            throw new errors_1.AppError('RATE_LIMITED', 'Discord bremst gerade (Rate-Limit) – gleich nochmal.');
+        if (!r.ok)
+            throw new errors_1.AppError('CAPABILITY_UNAVAILABLE', `Discord antwortet mit ${r.status}.`);
+        return this.map((await r.json()));
+    }
+    /** Server-Übersicht: gemeldete Server + Mitgliederzahlen von Discord + Einladungslink des Bots. */
+    async servers() {
+        const { guilds } = await this.channels();
+        const raw = await (0, guild_context_1.runInGuild)(null, async () => await this.discord.guilds());
+        const token = this.env.DISCORD_TOKEN;
+        const app = await this.application();
+        const list = await Promise.all(guilds.map(async (g) => {
+            const r = raw.find((x) => x.id === g.id);
+            let info = null;
+            if (token) {
+                try {
+                    const res = await fetch(`${API}/guilds/${g.id}?with_counts=true`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
+                    if (res.ok)
+                        info = (await res.json());
+                }
+                catch {
+                    info = null;
+                }
+            }
+            const created = new Date(Number((BigInt(g.id) >> 22n) + 1420070400000n)).toISOString();
+            return {
+                id: g.id, name: g.name, icon: g.icon, createdAt: created,
+                members: info?.approximate_member_count ?? null, online: info?.approximate_presence_count ?? null, ownerId: info?.owner_id ?? null, boostTier: info?.premium_tier ?? null,
+                textChannels: g.channels.filter((c) => c.kind === 'text').length, voiceChannels: g.channels.filter((c) => c.kind === 'voice').length,
+                threads: g.channels.filter((c) => c.kind === 'thread').length, roles: r?.roles.length ?? 0,
+                noAccess: g.channels.filter((c) => c.canView === false).map((c) => c.name).slice(0, 50),
+                reachable: !!info,
+            };
+        }));
+        const invite = app?.appId ? `https://discord.com/oauth2/authorize?client_id=${app.appId}&scope=bot+applications.commands&permissions=8` : null;
+        return { servers: list, invite, bot: this.live.getStatus() };
+    }
     map(m) {
         const name = (u, nick) => nick || u.global_name || u.username;
         const ref = m.referenced_message;
@@ -145,6 +209,6 @@ let OwnerMonitorService = class OwnerMonitorService {
 exports.OwnerMonitorService = OwnerMonitorService;
 exports.OwnerMonitorService = OwnerMonitorService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [discord_service_1.DiscordService, prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [discord_service_1.DiscordService, prisma_service_1.PrismaService, owner_live_service_1.OwnerLiveService])
 ], OwnerMonitorService);
 //# sourceMappingURL=owner-monitor.service.js.map

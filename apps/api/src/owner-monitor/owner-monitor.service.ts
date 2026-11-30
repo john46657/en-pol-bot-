@@ -4,6 +4,7 @@ import { runInGuild } from '../common/guild-context';
 import { loadEnv } from '../config/env';
 import { DiscordService } from '../discord/discord.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { OwnerLiveService } from './owner-live.service';
 
 const API = 'https://discord.com/api/v10';
 
@@ -40,8 +41,8 @@ const NORMAL = new Set([0, 19, 20, 23]);
 @Injectable()
 export class OwnerMonitorService {
   private readonly env = loadEnv();
-  private ownerCache: { at: number; id: string | null } | null = null;
-  constructor(private readonly discord: DiscordService, private readonly prisma: PrismaService) {}
+  private ownerCache: { at: number; id: string | null; appId: string | null } | null = null;
+  constructor(private readonly discord: DiscordService, private readonly prisma: PrismaService, private readonly live: OwnerLiveService) {}
 
   /**
    * Discord-ID des Bot-Owners: `BOT_OWNER_ID` aus der .env, sonst der Besitzer der Bot-Anwendung laut Discord
@@ -49,17 +50,21 @@ export class OwnerMonitorService {
    */
   async ownerDiscordId(): Promise<string | null> {
     if (this.env.BOT_OWNER_ID) return this.env.BOT_OWNER_ID;
+    return (await this.application())?.id ?? null;
+  }
+
+  /** Bot-Anwendung laut Discord (Besitzer + Anwendungs-ID), 10 Minuten zwischengespeichert. */
+  private async application(): Promise<{ id: string | null; appId: string | null } | null> {
     const token = this.env.DISCORD_TOKEN;
     if (!token) return null;
-    if (this.ownerCache && Date.now() - this.ownerCache.at < 10 * 60_000) return this.ownerCache.id;
+    if (this.ownerCache && Date.now() - this.ownerCache.at < 10 * 60_000) return this.ownerCache;
     try {
       const r = await fetch(`${API}/oauth2/applications/@me`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) return this.ownerCache?.id ?? null;
-      const app = (await r.json()) as { owner?: { id: string }; team?: { owner_user_id: string } | null };
-      const id = app.team?.owner_user_id ?? app.owner?.id ?? null;
-      this.ownerCache = { at: Date.now(), id };
-      return id;
-    } catch { return this.ownerCache?.id ?? null; }
+      if (!r.ok) return this.ownerCache;
+      const app = (await r.json()) as { id?: string; owner?: { id: string }; team?: { owner_user_id: string } | null };
+      this.ownerCache = { at: Date.now(), id: app.team?.owner_user_id ?? app.owner?.id ?? null, appId: app.id ?? null };
+      return this.ownerCache;
+    } catch { return this.ownerCache; }
   }
 
   /** Ist dieser Benutzer (über sein verknüpftes Discord-Konto) der Bot-Owner? */
@@ -124,6 +129,56 @@ export class OwnerMonitorService {
     // Ohne „Message Content Intent“ liefert Discord leere Inhalte
     const contentHidden = raw.length > 0 && raw.every((m) => !m.content && !m.attachments?.length && !m.embeds?.length && !m.sticker_items?.length && NORMAL.has(m.type) && !m.author.bot);
     return { guildId: guild.id, channel, messages, contentHidden };
+  }
+
+  /** Als Bot in einen Kanal schreiben (direkt über die Discord-API). @everyone/@here nur, wenn ausdrücklich erlaubt. */
+  async send(channelId: string, b: { content: string; replyTo?: string; allowEveryone?: boolean }) {
+    const { channel } = await this.known(channelId);
+    const token = this.env.DISCORD_TOKEN;
+    if (!token) throw new AppError('CAPABILITY_UNAVAILABLE', 'DISCORD_TOKEN ist in der API nicht gesetzt.');
+    const body = {
+      content: b.content,
+      allowed_mentions: { parse: b.allowEveryone ? ['users', 'roles', 'everyone'] : ['users', 'roles'], replied_user: true },
+      ...(b.replyTo ? { message_reference: { message_id: b.replyTo, fail_if_not_exists: false } } : {}),
+    };
+    let r: Response;
+    try {
+      r = await fetch(`${API}/channels/${channelId}/messages`, { method: 'POST', headers: { authorization: `Bot ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+    } catch { throw new AppError('CAPABILITY_UNAVAILABLE', 'Discord ist gerade nicht erreichbar.'); }
+    if (r.status === 403) throw new AppError('PERMISSION_DENIED', `Der Bot darf in #${channel.name} nicht schreiben (Recht „Nachrichten senden“ fehlt).`);
+    if (r.status === 429) throw new AppError('RATE_LIMITED', 'Discord bremst gerade (Rate-Limit) – gleich nochmal.');
+    if (!r.ok) throw new AppError('CAPABILITY_UNAVAILABLE', `Discord antwortet mit ${r.status}.`);
+    return this.map((await r.json()) as RawMessage);
+  }
+
+  /** Server-Übersicht: gemeldete Server + Mitgliederzahlen von Discord + Einladungslink des Bots. */
+  async servers() {
+    const { guilds } = await this.channels();
+    const raw = await runInGuild(null, async () => await this.discord.guilds());
+    const token = this.env.DISCORD_TOKEN;
+    const app = await this.application();
+    const list = await Promise.all(guilds.map(async (g) => {
+      const r = raw.find((x) => x.id === g.id);
+      type GuildInfo = { approximate_member_count?: number; approximate_presence_count?: number; owner_id?: string; premium_tier?: number };
+      let info: GuildInfo | null = null;
+      if (token) {
+        try {
+          const res = await fetch(`${API}/guilds/${g.id}?with_counts=true`, { headers: { authorization: `Bot ${token}` }, signal: AbortSignal.timeout(10_000) });
+          if (res.ok) info = (await res.json()) as GuildInfo;
+        } catch { info = null; }
+      }
+      const created = new Date(Number((BigInt(g.id) >> 22n) + 1420070400000n)).toISOString();
+      return {
+        id: g.id, name: g.name, icon: g.icon, createdAt: created,
+        members: info?.approximate_member_count ?? null, online: info?.approximate_presence_count ?? null, ownerId: info?.owner_id ?? null, boostTier: info?.premium_tier ?? null,
+        textChannels: g.channels.filter((c) => c.kind === 'text').length, voiceChannels: g.channels.filter((c) => c.kind === 'voice').length,
+        threads: g.channels.filter((c) => c.kind === 'thread').length, roles: r?.roles.length ?? 0,
+        noAccess: g.channels.filter((c) => c.canView === false).map((c) => c.name).slice(0, 50),
+        reachable: !!info,
+      };
+    }));
+    const invite = app?.appId ? `https://discord.com/oauth2/authorize?client_id=${app.appId}&scope=bot+applications.commands&permissions=8` : null;
+    return { servers: list, invite, bot: this.live.getStatus() };
   }
 
   private map(m: RawMessage): OwnerMessage {

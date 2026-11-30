@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, Menu, Search, Shield, Star } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, Crown, LogOut, Menu, Search, Shield, Star } from 'lucide-react';
 import { ServerSwitcher } from './ServerSwitcher';
 import { useAuth } from '../lib/auth';
 import { useMediaQuery } from '../lib/media';
@@ -41,7 +41,7 @@ export function AppShell() {
   useEffect(() => { void flush(); }, [loc.pathname]);
   useActivityHeartbeat(!!user && can('team.view'));
   const botOwner = !!useIsBotOwner(!!user);
-  const items = NAV.filter((n) => visible(n, can, botOwner));
+  const items = NAV.filter((n) => visible(n, can));
   const L = (t: string) => tr(t, prefs.language);
   const favs = [...new Set(prefs.favorites.map((p) => navFor(items, p)).filter((i): i is NavItem => !!i))];
   // Favoriten können noch alte Pfade enthalten (z. B. /teamlist) – sie zählen für den zusammengefassten Menüpunkt
@@ -197,6 +197,8 @@ export function AppShell() {
             <SaveStatus />
             <DiscordLink />
             <NotificationCenter />
+            {/* nur für den Bot-Owner (die API prüft jeden Abruf selbst) */}
+            {botOwner && <Link to="/owner" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-warning/50 bg-warning/10 px-3 text-sm font-semibold text-warning hover:bg-warning/20" title="Owner-Bereich"><Crown size={16} aria-hidden /><span className="hidden sm:inline">Owner</span></Link>}
             <button type="button" className="grid size-10 place-items-center rounded-md text-muted hover:bg-panel-2 hover:text-fg" aria-label="Abmelden" title="Abmelden" onClick={() => void flush().finally(() => void logout())}><LogOut size={16} /></button>
           </div>
         </header>

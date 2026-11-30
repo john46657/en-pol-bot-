@@ -1,0 +1,44 @@
+import { Suspense } from 'react';
+import { Link, NavLink, Navigate, Outlet } from 'react-router';
+import { ArrowLeft, Bot, Crown, Hash, Radio, Server } from 'lucide-react';
+import { useIsBotOwner } from '../../lib/owner';
+import { SkeletonRows } from '../../components/ui';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+
+const TABS = [
+  { to: '/owner/channels', label: 'Kanäle', icon: Hash },
+  { to: '/owner/feed', label: 'Live-Feed', icon: Radio },
+  { to: '/owner/servers', label: 'Server', icon: Server },
+  { to: '/owner/bot', label: 'Bot', icon: Bot },
+];
+
+/**
+ * Eigener Owner-Bereich mit eigenem Layout (nicht im Dashboard-Menü). Erreichbar nur über den Owner-Button oben im Dashboard,
+ * den ausschließlich der Bot-Owner sieht. Alle anderen werden zum Dashboard umgeleitet; die API prüft jeden Abruf selbst.
+ */
+export function OwnerArea() {
+  const owner = useIsBotOwner();
+  if (owner === undefined) return <div className="p-6"><SkeletonRows rows={4} /></div>;
+  if (!owner) return <Navigate to="/dashboard" replace />;
+  return (
+    <div className="flex min-h-dvh flex-col bg-bg text-fg">
+      <header className="sticky top-0 z-20 border-b border-warning/40 bg-panel">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <p className="flex items-center gap-2 text-lg font-bold"><Crown size={20} aria-hidden className="text-warning" />Owner-Bereich</p>
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 text-[11px] font-medium text-warning">nur für dich sichtbar</span>
+          <Link to="/dashboard" className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-sm hover:bg-panel-2"><ArrowLeft size={14} aria-hidden />Zum Dashboard</Link>
+        </div>
+        <nav aria-label="Owner-Bereich" className="mx-auto flex max-w-[1600px] gap-1 overflow-x-auto px-4">
+          {TABS.map((t) => (
+            <NavLink key={t.to} to={t.to} className={({ isActive }) => `inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${isActive ? 'border-warning font-semibold text-fg' : 'border-transparent text-muted hover:text-fg'}`}>
+              <t.icon size={15} aria-hidden />{t.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 p-3 sm:p-4 lg:p-6">
+        <ErrorBoundary><Suspense fallback={<SkeletonRows />}><Outlet /></Suspense></ErrorBoundary>
+      </main>
+    </div>
+  );
+}
