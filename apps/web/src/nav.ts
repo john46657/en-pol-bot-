@@ -1,5 +1,5 @@
 import { moduleOfPermission, OFF_MODULES } from '@enrp/shared';
-import { Activity, CalendarDays, Compass, FolderKanban, ShieldCheck, TrendingUp, CircleHelp, Network, FolderOpen, ScrollText, GraduationCap, PanelTop, MapPinned, RadioTower, Palette, CalendarOff, LifeBuoy, Monitor, BarChart3, Car, ClipboardList, FileText, Fingerprint, Flag, LayoutDashboard, Settings, UserCheck, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { Activity, CalendarDays, Compass, FolderKanban, ShieldCheck, TrendingUp, CircleHelp, Network, FolderOpen, ScrollText, GraduationCap, PanelTop, MapPinned, RadioTower, Palette, CalendarOff, LifeBuoy, Monitor, BarChart3, Car, ClipboardList, FileText, Fingerprint, Flag, LayoutDashboard, Settings, UserCheck, Users, Wrench, Eye, type LucideIcon } from 'lucide-react';
 
 /** Reiter eines zusammengefassten Menüpunkts: eigene Seite mit eigenem Recht. */
 export interface NavTab { path: string; label: string; perm?: string; area?: string }
@@ -8,7 +8,7 @@ export interface NavTab { path: string; label: string; perm?: string; area?: str
  * `tabs`: mehrere Seiten unter einem Menüpunkt; sichtbar, wenn mindestens ein Reiter erlaubt ist. Der Menüpunkt führt
  * zum ersten erlaubten Reiter, oben auf der Seite erscheint die Reiterleiste.
  */
-export interface NavItem { path: string; label: string; icon: LucideIcon; perm?: string; area?: string; tabs?: NavTab[]; group: Group; /** Suchbegriffe für die Menüsuche (zusätzlich zu Name und Reitern). */ keywords?: string }
+export interface NavItem { path: string; label: string; icon: LucideIcon; perm?: string; area?: string; tabs?: NavTab[]; group: Group; /** Suchbegriffe für die Menüsuche (zusätzlich zu Name und Reitern). */ keywords?: string; /** Nur für den Bot-Owner (prüft die API). */ owner?: boolean }
 export type Group = 'Einsatz' | 'Akten' | 'Personal' | 'Service' | 'Verwaltung' | 'Konto';
 
 const grp = (label: string, icon: LucideIcon, group: Group, tabs: NavTab[]): NavItem => ({ path: tabs[0]!.path, label, icon, group, tabs });
@@ -103,6 +103,7 @@ export const NAV: NavItem[] = [
     { path: '/admin/integrations', label: 'API-Überwachung', perm: 'integrations.view' },
   ]),
   { path: '/admin/system', label: 'Systemstatus', icon: Activity, perm: 'settings.view', area: 'dashboard.settings.view', group: 'Verwaltung', keywords: 'diagnose verbindung bot datenbank ki backup integrationen' },
+  { path: '/owner', label: 'Owner – Kanäle', icon: Eye, perm: 'dashboard.view', owner: true, group: 'Verwaltung', keywords: 'owner kanäle nachrichten chat discord mitlesen' },
   { path: '/admin/studio', label: 'Studio', icon: Wrench, perm: 'studio.view', area: 'dashboard.settings.view', group: 'Verwaltung' },
   { path: '/me/settings', label: 'Persönlich', icon: Palette, perm: 'dashboard.view', group: 'Konto', keywords: 'design profil 2fa favoriten' },
 ];
@@ -112,7 +113,7 @@ const allowed = (n: { perm?: string; area?: string }, can: Can) => !isOff(n.perm
 /** Gehört das Recht zu einem global ausgeschalteten Modul? Dann bleibt der Menüpunkt ausgeblendet (auch unter „Alle Server“). */
 const isOff = (perm?: string) => !!perm && perm.split('|').every((p) => OFF_MODULES.includes(moduleOfPermission(p)));
 export const visibleTabs = (n: NavItem, can: Can) => (n.tabs ?? []).filter((t) => allowed(t, can));
-export const visible = (n: NavItem, can: Can) => (n.tabs ? visibleTabs(n, can).length > 0 : allowed(n, can));
+export const visible = (n: NavItem, can: Can, owner = false) => (n.owner && !owner ? false : n.tabs ? visibleTabs(n, can).length > 0 : allowed(n, can));
 /** Ziel des Menüpunkts: bei Reitern der erste erlaubte. */
 export const href = (n: NavItem, can: Can) => (n.tabs ? visibleTabs(n, can)[0]?.path ?? n.path : n.path);
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`);

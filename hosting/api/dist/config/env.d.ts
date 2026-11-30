@@ -34,6 +34,8 @@ declare const schema: z.ZodObject<{
     DISCORD_GUILD_ID: z.ZodOptional<z.ZodString>;
     /** Discord-IDs (Komma), die beim Discord-Login immer „System Administrator“ sind – damit sich der Besitzer nicht aussperrt. */
     ADMIN_DISCORD_IDS: z.ZodOptional<z.ZodString>;
+    /** Owner-Seite (alle Kanäle + Nachrichten): NUR diese Discord-ID. Leer = Besitzer der Bot-Anwendung laut Discord. */
+    BOT_OWNER_ID: z.ZodOptional<z.ZodString>;
     /** Schlüssel für die Verschlüsselung der ER:LC-Server-Keys (mind. 32 Zeichen). Leer = abgeleitet aus SESSION_SECRET. */
     ERLC_SECRET_KEY: z.ZodOptional<z.ZodString>;
     /** Backup-Center: Schlüssel für die Verschlüsselung der Daten-Backups (64 Hex-Zeichen = 256 Bit). Leer = Backups unverschlüsselt (wird im Backup-Center deutlich angezeigt). */
@@ -63,6 +65,7 @@ declare const schema: z.ZodObject<{
     DISCORD_TOKEN?: string | undefined;
     DISCORD_GUILD_ID?: string | undefined;
     ADMIN_DISCORD_IDS?: string | undefined;
+    BOT_OWNER_ID?: string | undefined;
     ERLC_SECRET_KEY?: string | undefined;
     BACKUP_ENCRYPTION_KEY?: string | undefined;
     ERLC_POLLING?: "true" | "false" | undefined;
@@ -89,6 +92,7 @@ declare const schema: z.ZodObject<{
     DISCORD_TOKEN?: string | undefined;
     DISCORD_GUILD_ID?: string | undefined;
     ADMIN_DISCORD_IDS?: string | undefined;
+    BOT_OWNER_ID?: string | undefined;
     ERLC_SECRET_KEY?: string | undefined;
     BACKUP_ENCRYPTION_KEY?: string | undefined;
     ERLC_POLLING?: "true" | "false" | undefined;
