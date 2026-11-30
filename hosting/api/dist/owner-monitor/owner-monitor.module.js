@@ -11,10 +11,11 @@ const common_1 = require("@nestjs/common");
 const owner_monitor_controller_1 = require("./owner-monitor.controller");
 const owner_live_service_1 = require("./owner-live.service");
 const owner_monitor_service_1 = require("./owner-monitor.service");
+const owner_moderation_service_1 = require("./owner-moderation.service");
 let OwnerMonitorModule = class OwnerMonitorModule {
 };
 exports.OwnerMonitorModule = OwnerMonitorModule;
 exports.OwnerMonitorModule = OwnerMonitorModule = __decorate([
-    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService] })
+    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, owner_moderation_service_1.OwnerModerationService] })
 ], OwnerMonitorModule);
 //# sourceMappingURL=owner-monitor.module.js.map

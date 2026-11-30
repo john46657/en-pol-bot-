@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, Bot, EyeOff, Hash, MessagesSquare, Paperclip, Pause, Play, RefreshCw, Reply, Search, Send, Volume2, X } from 'lucide-react';
+import { ArrowDown, Bot, EyeOff, Hash, MessagesSquare, Paperclip, Pause, Pencil, Pin, PinOff, Play, RefreshCw, Reply, Search, Send, SmilePlus, Trash2, Volume2, X } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Badge, Button, EmptyState, ErrorState, Input, SkeletonRows, Textarea } from '../../components/ui';
+import { Badge, Button, confirmDialog, EmptyState, ErrorState, Input, SkeletonRows, Textarea } from '../../components/ui';
 import type { OwnerChannel, OwnerGuild } from './types';
 
 interface OwnerMessage {
@@ -13,8 +13,10 @@ interface OwnerMessage {
   embeds: { title: string | null; description: string | null; url: string | null; color: number | null; image: string | null }[];
   stickers: string[];
   replyTo: { id: string; author: string; content: string } | null;
+  reactions?: { emoji: string; label: string; count: number; me: boolean }[];
 }
-interface MessagesRes { guildId: string; channel: OwnerChannel; messages: OwnerMessage[]; contentHidden: boolean }
+interface MessagesRes { guildId: string; channel: OwnerChannel; messages: OwnerMessage[]; contentHidden: boolean; botId?: string | null }
+const QUICK_EMOJI = ['👍', '✅', '❌', '❤️', '😂', '👀', '🎉', '⚠️'];
 
 const REFRESH_MS = 5_000;
 const time = (iso: string) => {
@@ -149,7 +151,7 @@ function ChannelView({ channelId, channel }: { channelId: string; channel?: Owne
           {messages.map((m, i) => {
             const prev = messages[i - 1];
             const compact = !!prev && prev.author.id === m.author.id && !m.replyTo && new Date(m.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60_000;
-            return <MessageRow key={m.id} m={m} compact={compact} onReply={() => setReplyTo(m)} />;
+            return <MessageRow key={m.id} m={m} compact={compact} channelId={channelId} isOwnBot={!!pages[0]?.botId && m.author.id === pages[0].botId} onReply={() => setReplyTo(m)} onChanged={() => void q.refetch()} />;
           })}
         </ol>
       </div>
@@ -187,10 +189,27 @@ function Composer({ channelId, channelName, replyTo, onClearReply, onSent }: { c
   );
 }
 
-function MessageRow({ m, compact, onReply }: { m: OwnerMessage; compact: boolean; onReply: () => void }) {
+function MessageRow({ m, compact, channelId, isOwnBot, onReply, onChanged }: { m: OwnerMessage; compact: boolean; channelId: string; isOwnBot: boolean; onReply: () => void; onChanged: () => void }) {
+  const [picker, setPicker] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const base = `/owner/channels/${channelId}/messages/${m.id}`;
+  const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: () => { setPicker(false); setEditing(null); onChanged(); } });
+  const react = (emoji: string, add: boolean) => act.mutate(() => api(`${base}/reactions`, { method: 'PUT', body: { emoji, add } }));
+  const btn = 'rounded p-1 text-muted hover:bg-panel-2 hover:text-fg';
   return (
     <li className={`group relative flex gap-3 rounded px-1 hover:bg-panel-2/50 ${compact ? '-mt-2' : ''}`}>
-      <button type="button" onClick={onReply} title="Antworten" aria-label={`${m.author.name} antworten`} className="absolute right-1 top-0 hidden rounded border border-line bg-panel p-1 text-muted hover:text-fg focus:block group-hover:block"><Reply size={14} aria-hidden /></button>
+      {/* Aktionen beim Darüberfahren (auch per Tastatur erreichbar) */}
+      <div className="absolute right-1 top-0 z-10 hidden items-center gap-0.5 rounded border border-line bg-panel p-0.5 shadow-sm focus-within:flex group-hover:flex">
+        <button type="button" onClick={onReply} title="Antworten" aria-label={`${m.author.name} antworten`} className={btn}><Reply size={14} aria-hidden /></button>
+        <button type="button" onClick={() => setPicker(!picker)} title="Reagieren" aria-label="Reagieren" aria-expanded={picker} className={btn}><SmilePlus size={14} aria-hidden /></button>
+        <button type="button" onClick={() => act.mutate(() => api(`${base}/pin`, { method: 'PUT', body: { pinned: !m.pinned } }))} title={m.pinned ? 'Lösen' : 'Anpinnen'} aria-label={m.pinned ? 'Lösen' : 'Anpinnen'} className={btn}>{m.pinned ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}</button>
+        {isOwnBot && <button type="button" onClick={() => setEditing(m.content)} title="Bearbeiten" aria-label="Bearbeiten" className={btn}><Pencil size={14} aria-hidden /></button>}
+        <button type="button" title="Löschen" aria-label="Nachricht löschen" className={`${btn} hover:text-danger`}
+          onClick={() => void confirmDialog(<>Nachricht von <b>{m.author.name}</b> endgültig löschen?<br /><span className="text-muted">{m.content.slice(0, 200)}</span></>, { title: 'Nachricht löschen', confirmLabel: 'Löschen', danger: true }).then((ok) => ok && act.mutate(() => api(base, { method: 'DELETE' })))}><Trash2 size={14} aria-hidden /></button>
+      </div>
+      {picker && <div className="absolute right-1 top-8 z-20 flex gap-0.5 rounded border border-line bg-panel p-1 shadow-md" role="menu" aria-label="Emoji">
+        {QUICK_EMOJI.map((e) => <button key={e} type="button" role="menuitem" onClick={() => react(e, true)} className="rounded px-1.5 py-0.5 text-lg hover:bg-panel-2">{e}</button>)}
+      </div>}
       <div className="w-9 shrink-0">
         {!compact && (m.author.avatar ? <img src={m.author.avatar} alt="" className="size-9 rounded-full" /> : <div aria-hidden className="grid size-9 place-items-center rounded-full bg-panel-2 text-sm font-semibold">{m.author.name.slice(0, 1).toUpperCase()}</div>)}
       </div>
@@ -204,7 +223,12 @@ function MessageRow({ m, compact, onReply }: { m: OwnerMessage; compact: boolean
             {m.pinned && <span className="text-xs text-muted">📌</span>}
           </p>
         )}
-        {m.content && <p className={`whitespace-pre-wrap break-words text-sm ${m.system ? 'italic text-muted' : ''}`}>{m.content}{m.editedAt && <span className="ml-1 text-[10px] text-muted">(bearbeitet)</span>}</p>}
+        {editing !== null ? (
+          <form className="mt-1 space-y-1" onSubmit={(e) => { e.preventDefault(); if (editing.trim()) act.mutate(() => api(base, { method: 'PATCH', body: { content: editing } })); }}>
+            <Textarea rows={2} value={editing} maxLength={2000} onChange={(e) => setEditing(e.target.value)} aria-label="Nachricht bearbeiten" autoFocus onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }} />
+            <div className="flex gap-2"><Button size="sm" type="submit" disabled={act.isPending || !editing.trim()}>Speichern</Button><Button size="sm" variant="ghost" type="button" onClick={() => setEditing(null)}>Abbrechen</Button></div>
+          </form>
+        ) : m.content && <p className={`whitespace-pre-wrap break-words text-sm ${m.system ? 'italic text-muted' : ''}`}>{m.content}{m.editedAt && <span className="ml-1 text-[10px] text-muted">(bearbeitet)</span>}</p>}
         {!m.content && m.system && <p className="text-sm italic text-muted">Systemnachricht</p>}
         {m.stickers.map((s) => <p key={s} className="text-sm text-muted">[Sticker: {s}]</p>)}
         {m.embeds.map((e, i) => (
@@ -219,6 +243,13 @@ function MessageRow({ m, compact, onReply }: { m: OwnerMessage; compact: boolean
             ? <a key={a.id} href={a.url} target="_blank" rel="noreferrer noopener" className="mt-1 block"><img src={a.url} alt={a.name} loading="lazy" className="max-h-64 max-w-full rounded" /></a>
             : <a key={a.id} href={a.url} target="_blank" rel="noreferrer noopener" className="mt-1 flex w-fit items-center gap-1 rounded border border-line px-2 py-1 text-xs hover:bg-panel-2"><Paperclip size={12} aria-hidden />{a.name} <span className="text-muted">({Math.ceil(a.size / 1024)} KB)</span></a>
         ))}
+        {!!m.reactions?.length && <div className="mt-1 flex flex-wrap gap-1">
+          {m.reactions.map((r) => (
+            <button key={r.emoji} type="button" onClick={() => react(r.emoji, !r.me)} title={r.me ? 'Reaktion des Bots entfernen' : 'Als Bot mitreagieren'}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${r.me ? 'border-primary bg-primary/10' : 'border-line hover:bg-panel-2'}`}>{r.label}<span className="font-medium">{r.count}</span></button>
+          ))}
+        </div>}
+        {act.error && <ErrorState error={act.error} />}
       </div>
     </li>
   );

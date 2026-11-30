@@ -87675,6 +87675,26 @@ function startOutboxLoop(api2, send, seconds, log = console.log, dm, grantRole, 
 }
 
 // apps/bot/src/owner-report.ts
+var ANSI = /\u001b\[[0-9;]*m/g;
+var levelOf2 = (t2, err) => /\b(error|failed|fehler|uncaught|unhandled)\b/i.test(t2) ? "error" : /\b(warn|warning|hinweis)\b/i.test(t2) || err ? "warn" : "info";
+function logLines(chunk, err, redact2, at = (/* @__PURE__ */ new Date()).toISOString()) {
+  return redact2(chunk.replace(ANSI, "")).split(/\r?\n/).map((t2) => t2.trimEnd()).filter(Boolean).map((t2) => ({ at, level: levelOf2(t2, err), text: t2.slice(0, 2e3) }));
+}
+var captured = false;
+function captureOutput(onLines, redact2) {
+  if (captured) return;
+  captured = true;
+  for (const [err, stream] of [[false, process.stdout], [true, process.stderr]]) {
+    const orig = stream.write.bind(stream);
+    stream.write = ((chunk, ...rest) => {
+      try {
+        onLines(logLines(typeof chunk === "string" ? chunk : Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk), err, redact2));
+      } catch {
+      }
+      return orig(chunk, ...rest);
+    });
+  }
+}
 function feedReport(m) {
   if (!m.guild) return null;
   return {
@@ -87695,9 +87715,15 @@ function feedReport(m) {
 }
 function startOwnerReporter(api2, status3, log = console.log, timers = { flushMs: 2e3, statusMs: 3e4 }) {
   let queue = [];
+  let logs = [];
   let busy = false;
   let warned = false;
   const flush = async () => {
+    if (logs.length) {
+      const batch2 = logs.slice(0, 500);
+      logs = logs.slice(batch2.length);
+      await api2.service("PUT", "/bot/owner/logs", { lines: batch2 }).catch(() => void 0);
+    }
     if (busy || !queue.length) return;
     busy = true;
     const batch = queue.slice(0, 200);
@@ -87726,6 +87752,10 @@ function startOwnerReporter(api2, status3, log = console.log, timers = { flushMs
         queue.push(r);
         if (queue.length > 400) queue = queue.slice(-200);
       }
+    },
+    log(lines) {
+      logs.push(...lines);
+      if (logs.length > 1e3) logs = logs.slice(-500);
     },
     flush,
     sendStatus,
@@ -89164,6 +89194,7 @@ function wireReady(client0) {
       node: process.version,
       standalone: process.env.NEXUS_SUPERVISED !== "1"
     }));
+    captureOutput((l) => ownerFeed?.log(l), redact);
     startOutboxLoop(
       api,
       async (channelId, embeds, buttons, opts) => {

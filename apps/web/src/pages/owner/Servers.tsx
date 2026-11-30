@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
-import { Copy, ExternalLink, Hash, MessagesSquare, Shield, Users, Volume2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy, ExternalLink, Hash, LogOut, MessagesSquare, Shield, UserCog, Users, Volume2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Badge, Button, EmptyState, ErrorState, SkeletonRows } from '../../components/ui';
+import { Badge, Button, EmptyState, ErrorState, Field, Input, Modal, SkeletonRows } from '../../components/ui';
 import type { BotStatus, OwnerServer } from './types';
 
 const n = (v: number | null) => (v == null ? '—' : v.toLocaleString('de-DE'));
@@ -11,6 +12,7 @@ const n = (v: number | null) => (v == null ? '—' : v.toLocaleString('de-DE'));
 export function OwnerServers() {
   const q = useQuery({ queryKey: ['owner', 'servers'], queryFn: () => api<{ servers: OwnerServer[]; invite: string | null; bot: BotStatus }>('/owner/servers'), refetchInterval: 60_000 });
   const d = q.data;
+  const [leaving, setLeaving] = useState<OwnerServer | null>(null);
   const total = d?.servers.reduce((s, x) => s + (x.members ?? 0), 0) ?? 0;
   return (
     <div className="space-y-4">
@@ -50,12 +52,39 @@ export function OwnerServers() {
                 {s.noAccess.length > 0 && <p className="text-xs text-warning">Bot kann {s.noAccess.length} Kanal/Kanäle nicht sehen: {s.noAccess.slice(0, 8).map((c) => `#${c}`).join(', ')}{s.noAccess.length > 8 ? ' …' : ''}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Link to={`/owner/channels?guild=${s.id}`} className="inline-flex items-center gap-1 rounded-md border border-line px-3 py-1.5 text-sm hover:bg-panel-2"><MessagesSquare size={14} aria-hidden />Kanäle ansehen</Link>
+                  <Link to={`/owner/members?guild=${s.id}`} className="inline-flex items-center gap-1 rounded-md border border-line px-3 py-1.5 text-sm hover:bg-panel-2"><UserCog size={14} aria-hidden />Mitglieder</Link>
+                  <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => setLeaving(s)}><LogOut size={14} aria-hidden className="mr-1 inline" />Server verlassen</Button>
                 </div>
               </article>
             ))}
           </div>
         </>
       )}
+      {leaving && <LeaveDialog server={leaving} onClose={() => setLeaving(null)} />}
     </div>
+  );
+}
+
+/** Bot verlässt den Server – nur nach Eintippen des genauen Servernamens. */
+function LeaveDialog({ server, onClose }: { server: OwnerServer; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const qc = useQueryClient();
+  const leave = useMutation({
+    mutationFn: () => api(`/owner/guilds/${server.id}`, { method: 'DELETE', body: { confirmName: name } }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['owner'] }); onClose(); },
+  });
+  return (
+    <Modal open title={`Bot von „${server.name}“ entfernen`} onClose={onClose}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); leave.mutate(); }}>
+        <p className="text-sm">Der Bot verlässt den Server sofort. Zurück geht er nur über den Einladungslink – Einstellungen im Dashboard bleiben erhalten.</p>
+        <p className="text-xs text-muted">Bis der Bot seine Serverliste neu meldet (spätestens nach ein paar Minuten), kann der Server hier noch auftauchen.</p>
+        <Field label={`Zur Bestätigung „${server.name}“ eintippen`}>{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />}</Field>
+        {leave.error && <ErrorState error={leave.error} />}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Abbrechen</Button>
+          <Button type="submit" variant="danger" disabled={leave.isPending || name.trim() !== server.name.trim()}>Server verlassen</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { feedReport, startOwnerReporter, type FeedSource } from '../src/owner-report';
+import { feedReport, logLines, startOwnerReporter, type FeedSource } from '../src/owner-report';
+import { redact, registerSecrets } from '../src/safety';
 import type { Api } from '../src/api';
 
 const msg = (o: Partial<FeedSource> = {}): FeedSource => ({
@@ -48,5 +49,27 @@ describe('owner area: live feed + bot status', () => {
     expect(down.calls.filter((c) => c.path === '/bot/owner/feed')).toHaveLength(2); // erneut versucht
     expect(logs).toHaveLength(1); // nur einmal gewarnt
     r2.stop();
+  });
+});
+
+describe('owner console: bot log lines', () => {
+  it('splits lines, strips colors, guesses the level and redacts secrets', () => {
+    registerSecrets(['super-geheimes-bot-api-token']);
+    const l = logLines('\u001b[32mready\u001b[0m\nDiscord login failed: token super-geheimes-bot-api-token\n\nWarning: slow\n', false, redact, '2026-11-30T10:00:00.000Z');
+    expect(l).toEqual([
+      { at: '2026-11-30T10:00:00.000Z', level: 'info', text: 'ready' },
+      { at: '2026-11-30T10:00:00.000Z', level: 'error', text: 'Discord login failed: token [geschwärzt]' },
+      { at: '2026-11-30T10:00:00.000Z', level: 'warn', text: 'Warning: slow' },
+    ]);
+    expect(logLines('irgendwas', true, redact)[0]!.level).toBe('warn'); // stderr ohne Hinweis = Warnung
+  });
+
+  it('sends collected log lines with the next flush', async () => {
+    const ok = fakeApi();
+    const r = startOwnerReporter(ok.api, status, () => undefined, { flushMs: 1e9, statusMs: 1e9 });
+    r.log([{ at: '2026-11-30T10:00:00.000Z', level: 'info', text: 'hallo' }]);
+    await r.flush();
+    expect(ok.calls.find((c) => c.path === '/bot/owner/logs')?.body).toEqual({ lines: [{ at: '2026-11-30T10:00:00.000Z', level: 'info', text: 'hallo' }] });
+    r.stop();
   });
 });

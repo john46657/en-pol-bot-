@@ -922,6 +922,8 @@ function wireReady(client0) {
             wsPing: Math.round(client.ws.ping), uptimeSec: Math.round(process.uptime()), guilds: client.guilds.cache.size, intents: { ...intents },
             presence: currentPresence, memoryMb: Math.round(process.memoryUsage().rss / 1048576), node: process.version, standalone: process.env.NEXUS_SUPERVISED !== '1',
         }));
+        // Owner-Konsole: Bot-Ausgaben (geschwärzt) mitschicken
+        (0, owner_report_1.captureOutput)((l) => ownerFeed?.log(l), safety_1.redact);
         (0, outbox_1.startOutboxLoop)(api, async (channelId, embeds, buttons, opts) => {
             const ch = await client.channels.fetch(channelId);
             if (!ch?.isSendable())

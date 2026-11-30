@@ -1,3 +1,5 @@
+import { OnModuleInit } from '@nestjs/common';
+import { LogBuffer } from './log-capture';
 /** Nachricht im Live-Feed (vom Bot gemeldet, nur im Speicher). */
 export interface FeedMessage {
     seq: number;
@@ -46,10 +48,16 @@ export declare const BOT_STALE_MS = 90000;
  * Flüchtige Owner-Daten: Live-Feed aller Nachrichten und Bot-Status. Bewusst nur im Speicher (kein Datenbank-Eintrag) –
  * nach einem Neustart der API ist der Feed leer.
  */
-export declare class OwnerLiveService {
+export declare class OwnerLiveService implements OnModuleInit {
+    readonly logs: LogBuffer;
+    /** In Tests nicht in stdout eingreifen. */
+    onModuleInit(): void;
     private feed;
     private seq;
     private status;
+    /** Statistik je Stunde (letzte 24 h): Stunde → Server → Zähler. Nur Zahlen und Namen, keine Inhalte. */
+    private hours;
+    private readonly startedAt;
     addMessages(list: FeedInput[]): void;
     /** Neueste zuerst; `after` = nur neuere als diese Laufnummer. */
     getFeed(q: {
@@ -59,6 +67,30 @@ export declare class OwnerLiveService {
     }): {
         messages: FeedMessage[];
         lastSeq: number;
+    };
+    private count;
+    /** Nachrichten je Stunde (24 Balken), aktivste Kanäle und Personen der letzten 24 h – seit dem Start der API. */
+    stats(guildId?: string): {
+        since: string;
+        total: number;
+        hours: {
+            hour: string;
+            count: number;
+        }[];
+        topChannels: {
+            id: string;
+            name: string;
+            guildId: string;
+            guildName: string;
+            count: number;
+        }[];
+        topUsers: {
+            id: string;
+            name: string;
+            avatar: string | null;
+            bot: boolean;
+            count: number;
+        }[];
     };
     setStatus(report: BotStatusReport): void;
     getStatus(): {

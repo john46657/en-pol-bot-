@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link, NavLink, Navigate, Outlet } from 'react-router';
-import { ArrowLeft, Bot, Crown, Hash, Radio, Server } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bot, Crown, Hash, Radio, Server, SquareTerminal, Users } from 'lucide-react';
 import { useIsBotOwner } from '../../lib/owner';
 import { SkeletonRows } from '../../components/ui';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -8,8 +8,11 @@ import { ErrorBoundary } from '../../components/ErrorBoundary';
 const TABS = [
   { to: '/owner/channels', label: 'Kanäle', icon: Hash },
   { to: '/owner/feed', label: 'Live-Feed', icon: Radio },
+  { to: '/owner/stats', label: 'Statistik', icon: BarChart3 },
   { to: '/owner/servers', label: 'Server', icon: Server },
+  { to: '/owner/members', label: 'Mitglieder', icon: Users },
   { to: '/owner/bot', label: 'Bot', icon: Bot },
+  { to: '/owner/console', label: 'Konsole', icon: SquareTerminal },
 ];
 
 /**
