@@ -37,3 +37,4 @@ export * from './administration';
 export * from './quality';
 export * from './forecast';
 export * from './cases';
+export * from './server-premium';

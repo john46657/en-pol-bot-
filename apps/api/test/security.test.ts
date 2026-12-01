@@ -21,6 +21,8 @@ const AUTH_ONLY_ALLOWLIST = new Set([
   'AuthController.logout', 'AuthController.me', 'AuthController.twoFactorStatus', 'AuthController.twoFactorSetup', 'AuthController.twoFactorEnable', 'AuthController.twoFactorDisable', 'AuthController.twoFactorRecovery', 'AuthController.changePassword', 'AuthController.sessions', 'AuthController.revokeSessions', // nur das eigene Konto
   'LocksController.status', 'LocksController.acquire', 'LocksController.release', // Recht je Datensatzart im Service
   'AuthController.discordLink', // discordLink: verknüpft nur das eigene Konto
+  'OwnerMonitorController.me', // sagt nur, ob man selbst der Bot-Owner ist
+  'PremiumController.banner', // Mitteilung des Bot-Owners an alle Angemeldeten
   'AuthController.servers', 'AuthController.discordAddServer', // eigene Server-Übersicht; „+“ nur für eigene Discord-Server mit Verwaltungsrecht (Freischaltung nur durch globale Admins)
   'NotificationsController.list', 'NotificationsController.readAll', 'NotificationsController.read', 'NotificationsController.archive', 'NotificationsController.events', 'NotificationsController.preferences', 'NotificationsController.savePreferences', 'NotificationsController.feed', // immer per userId gefiltert (Katalog ist öffentlich für Angemeldete)
   'SearchController.search', 'StudioController.config', 'DiscordController.link', 'DiscordController.linkCode', 'DiscordController.unlinkSelf', 'AnalyticsController.overview', // pro Entität/Kennzahl geprüft

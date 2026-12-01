@@ -91,7 +91,7 @@ exports.COMMANDS = [
                             { name: 'Dienstplanung & Verwaltung', value: '`/schichtplan anzeigen|meine|uebersicht|anmelden|abmelden|melden` `/termine liste|anmelden|absagen` `/antrag befoerderung|versetzung|status|antworten|zurueckziehen` `/dokument` `/benachrichtigungen dm:`' },
                             { name: 'Leitung & Team', value: '`/lage` `/vorgang` `/ausbildung` `/verwarnen` `/funkfreigabe` `/teamliste` `/dienstpanel` `/teamchance` `/roblox`' },
                             { name: 'Ausbildung & Prüfungen', value: '`/pruefung liste` `/pruefung ergebnisse` `/pruefung ausbildungen` · Ausbilder: `/pruefung verwalten` `/pruefung bewerten`' },
-                            { name: 'Administration', value: '`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status`' },
+                            { name: 'Administration', value: '`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium` (Stand, `code:` einlösen)' },
                             { name: 'Support-Tickets', value: '`/support` öffnet ein Ticket (Team: `/support mitglied:@…` für jemand anderen). Team im Ticket-Kanal: `/ticket` (claim, unclaim, schliessen, anfrage, weiterleiten, hinzufuegen, entfernen, umbenennen, erinnern, notiz, automatik, oeffnen). Ticket-Panels, Kategorien, Fragen und Buttons werden im Dashboard eingerichtet und von dort in Discord gesendet.' },
                             { name: 'Für alle', value: 'Bewerbung über das Bewerbungs-Panel (auch ohne Verknüpfung; Fragen per Direktnachricht) · SEK/Flugstaffel/Ausbilder über das Qualifikations-Panel · `/remind-me` (Erinnerung, z. B. `in: 30m`) · `/erinnerungen`' },
                             { name: 'Hinweis', value: 'Alle Befehle laufen mit **deinen** Rechten im System. Antworten sind nur für dich sichtbar.' }
@@ -213,6 +213,33 @@ exports.COMMANDS = [
     ...reminders_1.REMINDER_COMMANDS,
     ...extension4_1.EXTENSION4_COMMANDS,
     ...administration_1.ADMINISTRATION_COMMANDS,
+    // Server-Premium (vergibt der Bot-Owner im Owner-Bereich)
+    {
+        name: 'premium', description: 'Premium-Stand dieses Servers anzeigen oder einen Premium-Code einlösen',
+        options: [{ name: 'code', description: 'Premium-Code einlösen (z. B. PREM-ABCD-EFGH-JKLM) – braucht „Module verwalten“', type: 'string', maxLength: 40 }],
+        async run(c) {
+            try {
+                const code = str(c, 'code');
+                if (code) {
+                    const r = await c.api.asUser(c.discordId, 'POST', '/premium/redeem', { code });
+                    return { ephemeral: true, embeds: [{ title: '⭐ Premium freigeschaltet', color: format_1.COLORS.success, description: `Dieser Server hat jetzt **${(0, format_1.plain)(r.tierLabel)}** – ${r.state.expiresAt ? `bis ${new Date(r.state.expiresAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })}` : 'unbegrenzt'}.` }] };
+                }
+                const s = await c.api.asUser(c.discordId, 'GET', '/premium/status');
+                const until = s.state.expiresAt ? new Date(s.state.expiresAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) : null;
+                const premium = Object.entries(s.lockedAll);
+                return { ephemeral: true, embeds: [{
+                            title: s.state.active ? `⭐ ${(0, format_1.plain)(s.tierLabel ?? 'Premium')}` : 'Kein Premium',
+                            color: s.state.active ? format_1.COLORS.success : format_1.COLORS.info,
+                            description: s.state.active ? (until ? `Läuft bis ${until} (noch ${s.state.daysLeft} ${s.state.daysLeft === 1 ? 'Tag' : 'Tage'}).` : 'Unbegrenzt.') : s.state.expired ? `Premium ist am ${until} abgelaufen.` : 'Dieser Server hat kein Premium.',
+                            fields: premium.length ? [{ name: 'Premium-Module', value: (0, format_1.clip)(premium.map(([k, m]) => `${s.locked.includes(k) ? '🔒' : '✅'} ${(0, format_1.plain)(m.name)} (${(0, format_1.plain)(m.tierLabel)})`).join('\n'), 1024) }] : [{ name: 'Module', value: 'Alle Module sind ohne Premium nutzbar.' }],
+                            footer: 'Code einlösen: /premium code:…',
+                        }] };
+            }
+            catch (e) {
+                return (0, errors_1.mapError)(e);
+            }
+        },
+    },
     // Lage und Vorgänge (Premium-Funktionen)
     {
         name: 'lage', description: 'Lageübersicht (nur Führung): Personal, Einsätze, Fahndungen, Berichte, Störungen',

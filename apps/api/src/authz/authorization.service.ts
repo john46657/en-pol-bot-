@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import { AppError } from '../common/errors';
 import { currentGuild, recordSpace } from '../common/guild-context';
+import { premiumLockedFor } from '../owner-monitor/premium-store';
 
 export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
 export type Decision = { allowed: true } | { allowed: false; reason: DenyReason; message: string };
@@ -52,12 +53,17 @@ export class AuthorizationService {
     return row;
   }
 
-  /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer). */
+  /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer; ohne Premium gesperrte). */
   async disabledModules(serverId: string): Promise<Set<string>> {
     const c = this.modules.get(serverId);
     if (c && Date.now() - c.at < TTL) return c.disabled;
-    const rows = await this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } });
-    const disabled = new Set([...rows.map((r) => r.moduleKey), ...OFF_MODULES]);
+    const [rows, server] = await Promise.all([
+      this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } }),
+      this.prisma.discordServer.findUnique({ where: { id: serverId }, select: { guildId: true } }),
+    ]);
+    // vom Bot-Owner nur für Premium freigegebene Module zählen ohne (ausreichendes) Premium als ausgeschaltet
+    const premium = server ? await premiumLockedFor(this.prisma, server.guildId) : [];
+    const disabled = new Set([...rows.map((r) => r.moduleKey), ...OFF_MODULES, ...premium]);
     this.modules.set(serverId, { at: Date.now(), disabled });
     return disabled;
   }

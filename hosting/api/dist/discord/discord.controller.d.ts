@@ -254,24 +254,24 @@ declare const voiceBody: z.ZodObject<{
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }, {
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }>, "many">;
     }, "strip", z.ZodTypeAny, {
         guildId: string;
@@ -283,13 +283,13 @@ declare const voiceBody: z.ZodObject<{
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }[];
         parentName: string | null;
     }, {
@@ -302,13 +302,13 @@ declare const voiceBody: z.ZodObject<{
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }[];
         parentName: string | null;
     }>, "many">;
@@ -323,13 +323,13 @@ declare const voiceBody: z.ZodObject<{
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }[];
         parentName: string | null;
     }[];
@@ -344,13 +344,13 @@ declare const voiceBody: z.ZodObject<{
             id: string;
             displayName: string;
             avatar: string | null;
+            since: string | null;
             selfMute: boolean;
             selfDeaf: boolean;
             serverMute: boolean;
             serverDeaf: boolean;
             video: boolean;
             streaming: boolean;
-            since: string | null;
         }[];
         parentName: string | null;
     }[];

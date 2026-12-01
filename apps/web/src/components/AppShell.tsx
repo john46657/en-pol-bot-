@@ -11,6 +11,7 @@ import { ALARM_PATHS, badgeFor, useNavBadges } from '../lib/badges';
 import { useActivityHeartbeat } from '../lib/activity';
 import { GROUPS, href, isActive, NAV, navFor, searchNav, sectionFor, tr, visible, visibleTabs, type NavItem } from '../nav';
 import { DiscordLink } from './DiscordLink';
+import { OwnerBanner } from './OwnerBanner';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationCenter } from './NotificationCenter';
 import { SaveStatus } from './SaveStatus';
@@ -204,6 +205,7 @@ export function AppShell() {
           </div>
         </header>
         <main id="main" className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
+          <OwnerBanner />
           {can('dashboard.view') || ownTabs(loc.pathname) ? <>{!ownTabs(loc.pathname) && <SectionTabs />}<Outlet /></> : <NoAccess />}
         </main>
         {/* Platzhalter: der Inhalt (auch fixierte Speichern-Leisten) endet über der Handy-Leiste */}

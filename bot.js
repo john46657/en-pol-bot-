@@ -81670,6 +81670,7 @@ var qualityConfigSchema = external_exports.object({
   /** Offener Einsatz ohne Änderung nach so vielen Stunden (0 = aus) */
   staleIncidentHours: external_exports.number().int().min(0).max(24 * 30).default(6)
 });
+var LOCKABLE_MODULES = MODULES.filter((m) => !m.system);
 
 // apps/bot/src/staff-lists.ts
 function createStaffLists(client2, api2, log = console.log) {
@@ -87231,7 +87232,7 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
         { name: "Dienstplanung & Verwaltung", value: "`/schichtplan anzeigen|meine|uebersicht|anmelden|abmelden|melden` `/termine liste|anmelden|absagen` `/antrag befoerderung|versetzung|status|antworten|zurueckziehen` `/dokument` `/benachrichtigungen dm:`" },
         { name: "Leitung & Team", value: "`/lage` `/vorgang` `/ausbildung` `/verwarnen` `/funkfreigabe` `/teamliste` `/dienstpanel` `/teamchance` `/roblox`" },
         { name: "Ausbildung & Pr\xFCfungen", value: "`/pruefung liste` `/pruefung ergebnisse` `/pruefung ausbildungen` \xB7 Ausbilder: `/pruefung verwalten` `/pruefung bewerten`" },
-        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status`" },
+        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium` (Stand, `code:` einl\xF6sen)" },
         { name: "Support-Tickets", value: "`/support` \xF6ffnet ein Ticket (Team: `/support mitglied:@\u2026` f\xFCr jemand anderen). Team im Ticket-Kanal: `/ticket` (claim, unclaim, schliessen, anfrage, weiterleiten, hinzufuegen, entfernen, umbenennen, erinnern, notiz, automatik, oeffnen). Ticket-Panels, Kategorien, Fragen und Buttons werden im Dashboard eingerichtet und von dort in Discord gesendet." },
         { name: "F\xFCr alle", value: "Bewerbung \xFCber das Bewerbungs-Panel (auch ohne Verkn\xFCpfung; Fragen per Direktnachricht) \xB7 SEK/Flugstaffel/Ausbilder \xFCber das Qualifikations-Panel \xB7 `/remind-me` (Erinnerung, z. B. `in: 30m`) \xB7 `/erinnerungen`" },
         { name: "Hinweis", value: "Alle Befehle laufen mit **deinen** Rechten im System. Antworten sind nur f\xFCr dich sichtbar." }
@@ -87350,6 +87351,33 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
   ...REMINDER_COMMANDS,
   ...EXTENSION4_COMMANDS,
   ...ADMINISTRATION_COMMANDS,
+  // Server-Premium (vergibt der Bot-Owner im Owner-Bereich)
+  {
+    name: "premium",
+    description: "Premium-Stand dieses Servers anzeigen oder einen Premium-Code einl\xF6sen",
+    options: [{ name: "code", description: "Premium-Code einl\xF6sen (z. B. PREM-ABCD-EFGH-JKLM) \u2013 braucht \u201EModule verwalten\u201C", type: "string", maxLength: 40 }],
+    async run(c) {
+      try {
+        const code = str4(c, "code");
+        if (code) {
+          const r = await c.api.asUser(c.discordId, "POST", "/premium/redeem", { code });
+          return { ephemeral: true, embeds: [{ title: "\u2B50 Premium freigeschaltet", color: COLORS.success, description: `Dieser Server hat jetzt **${plain(r.tierLabel)}** \u2013 ${r.state.expiresAt ? `bis ${new Date(r.state.expiresAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" })}` : "unbegrenzt"}.` }] };
+        }
+        const s = await c.api.asUser(c.discordId, "GET", "/premium/status");
+        const until = s.state.expiresAt ? new Date(s.state.expiresAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" }) : null;
+        const premium = Object.entries(s.lockedAll);
+        return { ephemeral: true, embeds: [{
+          title: s.state.active ? `\u2B50 ${plain(s.tierLabel ?? "Premium")}` : "Kein Premium",
+          color: s.state.active ? COLORS.success : COLORS.info,
+          description: s.state.active ? until ? `L\xE4uft bis ${until} (noch ${s.state.daysLeft} ${s.state.daysLeft === 1 ? "Tag" : "Tage"}).` : "Unbegrenzt." : s.state.expired ? `Premium ist am ${until} abgelaufen.` : "Dieser Server hat kein Premium.",
+          fields: premium.length ? [{ name: "Premium-Module", value: clip(premium.map(([k, m]) => `${s.locked.includes(k) ? "\u{1F512}" : "\u2705"} ${plain(m.name)} (${plain(m.tierLabel)})`).join("\n"), 1024) }] : [{ name: "Module", value: "Alle Module sind ohne Premium nutzbar." }],
+          footer: "Code einl\xF6sen: /premium code:\u2026"
+        }] };
+      } catch (e) {
+        return mapError(e);
+      }
+    }
+  },
   // Lage und Vorgänge (Premium-Funktionen)
   {
     name: "lage",

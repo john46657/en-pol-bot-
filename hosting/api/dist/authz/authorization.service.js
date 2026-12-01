@@ -17,6 +17,7 @@ const audit_service_1 = require("../audit/audit.service");
 const permission_service_1 = require("./permission.service");
 const errors_1 = require("../common/errors");
 const guild_context_1 = require("../common/guild-context");
+const premium_store_1 = require("../owner-monitor/premium-store");
 const MESSAGES = {
     UNKNOWN_SERVER: 'Dieser Discord-Server ist nicht registriert.',
     SERVER_DISABLED: 'Dieser Server ist deaktiviert.',
@@ -56,13 +57,18 @@ let AuthorizationService = class AuthorizationService {
         this.servers.set(guildId, { at: Date.now(), row });
         return row;
     }
-    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer). */
+    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer; ohne Premium gesperrte). */
     async disabledModules(serverId) {
         const c = this.modules.get(serverId);
         if (c && Date.now() - c.at < TTL)
             return c.disabled;
-        const rows = await this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } });
-        const disabled = new Set([...rows.map((r) => r.moduleKey), ...shared_1.OFF_MODULES]);
+        const [rows, server] = await Promise.all([
+            this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } }),
+            this.prisma.discordServer.findUnique({ where: { id: serverId }, select: { guildId: true } }),
+        ]);
+        // vom Bot-Owner nur für Premium freigegebene Module zählen ohne (ausreichendes) Premium als ausgeschaltet
+        const premium = server ? await (0, premium_store_1.premiumLockedFor)(this.prisma, server.guildId) : [];
+        const disabled = new Set([...rows.map((r) => r.moduleKey), ...shared_1.OFF_MODULES, ...premium]);
         this.modules.set(serverId, { at: Date.now(), disabled });
         return disabled;
     }

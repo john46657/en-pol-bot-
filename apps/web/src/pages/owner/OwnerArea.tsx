@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link, NavLink, Navigate, Outlet } from 'react-router';
-import { ArrowLeft, BarChart3, Bell, Bot, Crown, FolderTree, Hash, Megaphone, Radio, Server, SquareTerminal, Users } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bell, Bot, Crown, FolderTree, Gem, Hash, Megaphone, Radio, Server, SquareTerminal, Users } from 'lucide-react';
 import { useIsBotOwner, useOwnerAlertCount } from '../../lib/owner';
 import { SkeletonRows } from '../../components/ui';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -14,6 +14,7 @@ const TABS = [
   { to: '/owner/servers', label: 'Server', icon: Server },
   { to: '/owner/structure', label: 'Struktur', icon: FolderTree },
   { to: '/owner/members', label: 'Mitglieder', icon: Users },
+  { to: '/owner/premium', label: 'Premium', icon: Gem },
   { to: '/owner/bot', label: 'Bot', icon: Bot },
   { to: '/owner/console', label: 'Konsole', icon: SquareTerminal },
 ];

@@ -44,6 +44,7 @@ const OwnerStats = lazy(() => import('./pages/owner/Stats').then((m) => ({ defau
 const OwnerConsole = lazy(() => import('./pages/owner/Console').then((m) => ({ default: m.OwnerConsole })));
 const OwnerAlerts = lazy(() => import('./pages/owner/Alerts').then((m) => ({ default: m.OwnerAlerts })));
 const OwnerSend = lazy(() => import('./pages/owner/Send').then((m) => ({ default: m.OwnerSend })));
+const OwnerPremium = lazy(() => import('./pages/owner/Premium').then((m) => ({ default: m.OwnerPremium })));
 const OwnerStructure = lazy(() => import('./pages/owner/Structure').then((m) => ({ default: m.OwnerStructure })));
 const Logging = lazy(() => import('./pages/admin/Logging').then((m) => ({ default: m.Logging })));
 const ServerLinks = lazy(() => import('./pages/admin/ServerLinks').then((m) => ({ default: m.ServerLinks })));
@@ -171,6 +172,9 @@ function GuardForbidden({ need }: { need: (string | undefined)[] }) {
   if (modules.length && user?.serverDisabled && modules.every((m) => m !== 'core')) return <Forbidden serverDisabled manage={!!user.globalAdmin} />;
   if (!modules.length || !modules.every((m) => off.has(m))) return <Forbidden />;
   const names = [...new Set(modules)].map((m) => moduleDef(m)?.name ?? m);
+  // vom Bot-Owner nur für Premium freigegeben
+  const premium = new Set(user?.modulesPremium ?? []);
+  if (modules.every((m) => premium.has(m))) return <Forbidden module={names.join(', ')} premium manage={can('modules.manage')} />;
   return <Forbidden module={names.join(', ')} manage={can('modules.manage')} />;
 }
 
@@ -214,6 +218,7 @@ export function App() {
           <Route path="alerts" element={<OwnerAlerts />} />
           <Route path="send" element={<OwnerSend />} />
           <Route path="structure" element={<OwnerStructure />} />
+          <Route path="premium" element={<OwnerPremium />} />
         </Route>
         <Route element={<Guard><AppShell /></Guard>}>
           {/* Polizei-MDT und CAD-Leitstelle: Bereiche im gemeinsamen Rahmen, Unterseiten als Reiter */}

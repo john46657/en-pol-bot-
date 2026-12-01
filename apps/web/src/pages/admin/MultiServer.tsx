@@ -5,6 +5,7 @@ import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errText } from '../../lib/tickets';
 import { Toggle } from '../../components/ApplicationSettings';
+import { PremiumCard } from '../../components/PremiumCard';
 import { Badge, Button, Card, EmptyState, ErrorState, fmt, Input, PageHeader, SkeletonRows, confirmDialog } from '../../components/ui';
 
 interface ServerRow { id: string; guildId: string; name: string; status: 'ACTIVE' | 'DISABLED' | 'ERROR'; archivedAt: string | null; version: number }
@@ -32,6 +33,7 @@ export function MultiServer() {
   return (
     <>
       <PageHeader title="Server & Module" subtitle="Jeder Discord-Server arbeitet getrennt: eigene Module, Rollen und Rechte." />
+      <PremiumCard />
       {servers.error ? <ErrorState error={servers.error} onRetry={() => void servers.refetch()} /> : servers.isLoading ? <SkeletonRows /> : (
         <>
           <ServerList servers={servers.data ?? []} selected={sel} onSelect={setSel} globalAdmin={!!user?.globalAdmin} />

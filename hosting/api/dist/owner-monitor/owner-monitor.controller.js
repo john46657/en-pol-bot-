@@ -12,7 +12,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.OwnerBotController = exports.OwnerMonitorController = void 0;
+exports.PremiumController = exports.OwnerBotController = exports.OwnerMonitorController = void 0;
 const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const throttler_1 = require("@nestjs/throttler");
@@ -27,6 +27,8 @@ const owner_monitor_service_1 = require("./owner-monitor.service");
 const owner_moderation_service_1 = require("./owner-moderation.service");
 const owner_tools_service_1 = require("./owner-tools.service");
 const owner_alerts_service_1 = require("./owner-alerts.service");
+const owner_premium_service_1 = require("./owner-premium.service");
+const shared_1 = require("@enrp/shared");
 const sf = zod_1.z.string().regex(/^\d{15,25}$/);
 const msgQ = zod_1.z.object({ before: sf.optional(), after: sf.optional(), limit: zod_1.z.coerce.number().int().min(1).max(100).default(50) });
 const sendBody = zod_1.z.object({ content: zod_1.z.string().trim().min(1, 'Nachricht ist leer.').max(2000, 'Höchstens 2000 Zeichen.'), replyTo: sf.optional(), allowEveryone: zod_1.z.boolean().optional() });
@@ -67,6 +69,15 @@ const purgeBody = zod_1.z.object({ ids: zod_1.z.array(sf).min(1).max(500) });
 const alertsBody = zod_1.z.object({ keywords: zod_1.z.array(zod_1.z.string().trim().min(2, 'Stichwort zu kurz (mind. 2 Zeichen).').max(50)).max(50), mentions: zod_1.z.boolean(), dm: zod_1.z.boolean(), ignoreBots: zod_1.z.boolean() });
 const alertsQ = zod_1.z.object({ after: zod_1.z.coerce.number().int().min(0).optional() });
 const statsQ = zod_1.z.object({ guildId: sf.optional() });
+const tier = zod_1.z.enum(shared_1.PREMIUM_TIERS);
+const days = zod_1.z.number().int().min(1, 'Mindestens 1 Tag.').max(3650, 'Höchstens 10 Jahre.').nullable();
+const note = zod_1.z.string().trim().max(300).nullable().optional();
+const premiumBulkBody = zod_1.z.object({ guildIds: zod_1.z.array(sf).min(1, 'Mindestens einen Server wählen.').max(200), action: zod_1.z.enum(['grant', 'extend', 'revoke']), tier: tier.optional(), days, note })
+    .refine((b) => b.action !== 'grant' || !!b.tier, { message: 'Stufe fehlt.', path: ['tier'] });
+const premiumModulesBody = zod_1.z.object({ locked: zod_1.z.record(zod_1.z.string().max(40), tier) });
+const premiumCodesBody = zod_1.z.object({ tier, days, count: zod_1.z.number().int().min(1).max(50).default(1), note });
+const bannerBody = zod_1.z.object({ text: zod_1.z.string().trim().min(1, 'Text fehlt.').max(300, 'Höchstens 300 Zeichen.'), level: zod_1.z.enum(['info', 'warning', 'danger']), until: zod_1.z.string().datetime().nullable() });
+const redeemBody = zod_1.z.object({ code: zod_1.z.string().trim().min(8, 'Code zu kurz.').max(40) });
 const logsQ = zod_1.z.object({ after: zod_1.z.coerce.number().int().min(0).optional(), source: zod_1.z.enum(['api', 'bot']).optional(), level: zod_1.z.enum(['error', 'warn']).optional(), limit: zod_1.z.coerce.number().int().min(1).max(2000).default(500) });
 /** Owner-Bereich: alle Kanäle, Live-Feed, Server, Bot. Jeder Endpunkt prüft zusätzlich, dass der Aufrufer der Bot-Owner ist. */
 let OwnerMonitorController = class OwnerMonitorController {
@@ -76,13 +87,15 @@ let OwnerMonitorController = class OwnerMonitorController {
     mod;
     tools;
     alerts;
-    constructor(s, live, prisma, mod, tools, alerts) {
+    premium;
+    constructor(s, live, prisma, mod, tools, alerts, premium) {
         this.s = s;
         this.live = live;
         this.prisma = prisma;
         this.mod = mod;
         this.tools = tools;
         this.alerts = alerts;
+        this.premium = premium;
     }
     owner(a) { return this.s.assertOwner(a.userId); }
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
@@ -173,6 +186,17 @@ let OwnerMonitorController = class OwnerMonitorController {
     // ---- Statistik & Konsole ----
     async stats(a, q) { await this.owner(a); return this.live.stats(q.guildId); }
     async logs(a, q) { await this.owner(a); return this.live.logs.get(q); }
+    // ───────── Premium ─────────
+    async premiumOverview(a) { await this.owner(a); return this.premium.overview(); }
+    /** Premium vergeben / verlängern / entziehen – für einen oder viele Server auf einmal. */
+    async premiumBulk(a, b) { await this.owner(a); return this.premium.bulk(b); }
+    /** Module, die nur mit Premium laufen. */
+    async premiumModules(a, b) { await this.owner(a); return this.premium.setLocked(b.locked); }
+    async premiumCodes(a, b) { await this.owner(a); return this.premium.createCodes(b); }
+    async premiumDeleteCode(a, id) { await this.owner(a); await this.premium.deleteCode(id); }
+    /** Mitteilung oben in allen Dashboards (z. B. Wartung). */
+    async setBanner(a, b) { await this.owner(a); return this.premium.setBanner(b); }
+    async clearBanner(a) { await this.owner(a); return this.premium.setBanner(null); }
 };
 exports.OwnerMonitorController = OwnerMonitorController;
 __decorate([
@@ -583,10 +607,73 @@ __decorate([
     __metadata("design:paramtypes", [Object, void 0]),
     __metadata("design:returntype", Promise)
 ], OwnerMonitorController.prototype, "logs", null);
+__decorate([
+    (0, common_1.Get)('premium'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "premiumOverview", null);
+__decorate([
+    (0, common_1.Put)('premium/servers'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(premiumBulkBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "premiumBulk", null);
+__decorate([
+    (0, common_1.Put)('premium/modules'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(premiumModulesBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "premiumModules", null);
+__decorate([
+    (0, common_1.Post)('premium/codes'),
+    (0, common_1.HttpCode)(201),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(premiumCodesBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "premiumCodes", null);
+__decorate([
+    (0, common_1.Delete)('premium/codes/:id'),
+    (0, common_1.HttpCode)(204),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Param)('id', (0, zod_pipe_1.zodBody)(zod_1.z.string().uuid()))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "premiumDeleteCode", null);
+__decorate([
+    (0, common_1.Put)('banner'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(bannerBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "setBanner", null);
+__decorate([
+    (0, common_1.Delete)('banner'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], OwnerMonitorController.prototype, "clearBanner", null);
 exports.OwnerMonitorController = OwnerMonitorController = __decorate([
     (0, swagger_1.ApiTags)('owner'),
     (0, common_1.Controller)('owner'),
-    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, prisma_service_1.PrismaService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService])
+    __metadata("design:paramtypes", [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, prisma_service_1.PrismaService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService, owner_premium_service_1.OwnerPremiumService])
 ], OwnerMonitorController);
 const snippet = zod_1.z.string().max(4000).transform((t) => t.slice(0, 2000));
 const feedBody = zod_1.z.object({ messages: zod_1.z.array(zod_1.z.object({
@@ -649,4 +736,44 @@ exports.OwnerBotController = OwnerBotController = __decorate([
     (0, common_1.Controller)('bot/owner'),
     __metadata("design:paramtypes", [owner_live_service_1.OwnerLiveService, owner_alerts_service_1.OwnerAlertsService])
 ], OwnerBotController);
+/** Premium-Stand des gewählten Servers (Dashboard + `/premium`), Code einlösen, Mitteilung des Owners. */
+let PremiumController = class PremiumController {
+    premium;
+    constructor(premium) {
+        this.premium = premium;
+    }
+    status() { return this.premium.status(); }
+    async banner() { return { banner: await this.premium.banner() }; }
+    redeem(a, b) { return this.premium.redeem(a, b.code); }
+};
+exports.PremiumController = PremiumController;
+__decorate([
+    (0, common_1.Get)('status'),
+    (0, decorators_1.RequirePermission)('dashboard.view'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], PremiumController.prototype, "status", null);
+__decorate([
+    (0, common_1.Get)('banner'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], PremiumController.prototype, "banner", null);
+__decorate([
+    (0, common_1.Post)('redeem'),
+    (0, common_1.HttpCode)(200),
+    (0, decorators_1.RequirePermission)('modules.manage'),
+    (0, throttler_1.Throttle)({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 10, ttl: 60_000 } }),
+    __param(0, (0, decorators_1.CurrentActor)()),
+    __param(1, (0, common_1.Body)((0, zod_pipe_1.zodBody)(redeemBody))),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, void 0]),
+    __metadata("design:returntype", void 0)
+], PremiumController.prototype, "redeem", null);
+exports.PremiumController = PremiumController = __decorate([
+    (0, swagger_1.ApiTags)('premium'),
+    (0, common_1.Controller)('premium'),
+    __metadata("design:paramtypes", [owner_premium_service_1.OwnerPremiumService])
+], PremiumController);
 //# sourceMappingURL=owner-monitor.controller.js.map

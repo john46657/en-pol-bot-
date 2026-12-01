@@ -158,6 +158,7 @@ __export(index_exports, {
   LOAD_DOT: () => LOAD_DOT,
   LOAD_LABEL: () => LOAD_LABEL,
   LOAD_WARN_RATIO: () => LOAD_WARN_RATIO,
+  LOCKABLE_MODULES: () => LOCKABLE_MODULES,
   LOCKOUT_CRITICAL: () => LOCKOUT_CRITICAL,
   LOG_CATEGORIES: () => LOG_CATEGORIES,
   LOG_DEFAULT_OFF: () => LOG_DEFAULT_OFF,
@@ -192,6 +193,8 @@ __export(index_exports, {
   PLANNED_SHIFT_STATUS_LABEL: () => PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY: () => POLICE_APPLICATION_KEY,
   POSITION_HINT: () => POSITION_HINT,
+  PREMIUM_TIERS: () => PREMIUM_TIERS,
+  PREMIUM_TIER_LABEL: () => PREMIUM_TIER_LABEL,
   PRIORITIES: () => PRIORITIES,
   PRIORITY_LABEL: () => PRIORITY_LABEL,
   PROFILE_FIELDS: () => PROFILE_FIELDS,
@@ -330,6 +333,7 @@ __export(index_exports, {
   examProblems: () => examProblems,
   examSchema: () => examSchema,
   expandRecurrence: () => expandRecurrence,
+  extendPremium: () => extendPremium,
   fieldOptions: () => fieldOptions,
   fieldValue: () => fieldValue,
   fillTemplate: () => fillTemplate,
@@ -371,6 +375,7 @@ __export(index_exports, {
   isHttpUrl: () => isHttpUrl,
   isInputQuestion: () => isInputQuestion,
   isPermissionKey: () => isPermissionKey,
+  isPremiumTier: () => isPremiumTier,
   isRadioAuthorized: () => isRadioAuthorized,
   isRadioRoleOnly: () => isRadioRoleOnly,
   isRemovedExamTask: () => isRemovedExamTask,
@@ -422,6 +427,7 @@ __export(index_exports, {
   nextRecurrence: () => nextRecurrence,
   nextWeekStart: () => nextWeekStart,
   normalizeField: () => normalizeField,
+  normalizePremiumCode: () => normalizePremiumCode,
   normalizeRating: () => normalizeRating,
   notificationEvent: () => notificationEvent,
   notifyRuleSchema: () => notifyRuleSchema,
@@ -459,6 +465,10 @@ __export(index_exports, {
   postalPosition: () => postalPosition,
   practicalCriterionSchema: () => practicalCriterionSchema,
   practicalExamSchema: () => practicalExamSchema,
+  premiumDaysLabel: () => premiumDaysLabel,
+  premiumLockedModules: () => premiumLockedModules,
+  premiumRank: () => premiumRank,
+  premiumState: () => premiumState,
   qualiPanelParts: () => qualiPanelParts,
   qualificationDefSchema: () => qualificationDefSchema,
   qualityConfigSchema: () => qualityConfigSchema,
@@ -5500,6 +5510,32 @@ function titleSimilarity(a, b) {
   const inter = [...x].filter((w) => y.has(w)).length;
   return inter / (x.size + y.size - inter);
 }
+
+// src/server-premium.ts
+var PREMIUM_TIERS = ["premium", "premium_plus"];
+var PREMIUM_TIER_LABEL = { premium: "Premium", premium_plus: "Premium+" };
+var isPremiumTier = (t2) => typeof t2 === "string" && PREMIUM_TIERS.includes(t2);
+var premiumRank = (t2) => t2 ? PREMIUM_TIERS.indexOf(t2) + 1 : 0;
+var DAY = 864e5;
+function premiumState(grant, now = /* @__PURE__ */ new Date()) {
+  if (!grant) return { active: false, tier: null, expiresAt: null, daysLeft: null, expired: false };
+  const end = grant.expiresAt ? new Date(grant.expiresAt).getTime() : null;
+  if (end !== null && end <= now.getTime()) return { active: false, tier: null, expiresAt: grant.expiresAt, daysLeft: 0, expired: true };
+  return { active: true, tier: grant.tier, expiresAt: grant.expiresAt, daysLeft: end === null ? null : Math.ceil((end - now.getTime()) / DAY), expired: false };
+}
+function extendPremium(currentEnd, days, now = /* @__PURE__ */ new Date(), wasActive = true) {
+  if (days === null) return null;
+  if (wasActive && currentEnd === null) return null;
+  const base = currentEnd && new Date(currentEnd).getTime() > now.getTime() ? new Date(currentEnd).getTime() : now.getTime();
+  return new Date(base + days * DAY).toISOString();
+}
+var LOCKABLE_MODULES = MODULES.filter((m) => !m.system);
+function premiumLockedModules(locked, state) {
+  const rank = state.active ? premiumRank(state.tier) : 0;
+  return Object.entries(locked).filter(([key3, tier]) => LOCKABLE_MODULES.some((m) => m.key === key3) && premiumRank(tier) > rank).map(([key3]) => key3);
+}
+var normalizePremiumCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 Tag" : `${days} Tage`;
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   ACCESS_AREAS,
@@ -5640,6 +5676,7 @@ function titleSimilarity(a, b) {
   LOAD_DOT,
   LOAD_LABEL,
   LOAD_WARN_RATIO,
+  LOCKABLE_MODULES,
   LOCKOUT_CRITICAL,
   LOG_CATEGORIES,
   LOG_DEFAULT_OFF,
@@ -5674,6 +5711,8 @@ function titleSimilarity(a, b) {
   PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
+  PREMIUM_TIERS,
+  PREMIUM_TIER_LABEL,
   PRIORITIES,
   PRIORITY_LABEL,
   PROFILE_FIELDS,
@@ -5812,6 +5851,7 @@ function titleSimilarity(a, b) {
   examProblems,
   examSchema,
   expandRecurrence,
+  extendPremium,
   fieldOptions,
   fieldValue,
   fillTemplate,
@@ -5853,6 +5893,7 @@ function titleSimilarity(a, b) {
   isHttpUrl,
   isInputQuestion,
   isPermissionKey,
+  isPremiumTier,
   isRadioAuthorized,
   isRadioRoleOnly,
   isRemovedExamTask,
@@ -5904,6 +5945,7 @@ function titleSimilarity(a, b) {
   nextRecurrence,
   nextWeekStart,
   normalizeField,
+  normalizePremiumCode,
   normalizeRating,
   notificationEvent,
   notifyRuleSchema,
@@ -5941,6 +5983,10 @@ function titleSimilarity(a, b) {
   postalPosition,
   practicalCriterionSchema,
   practicalExamSchema,
+  premiumDaysLabel,
+  premiumLockedModules,
+  premiumRank,
+  premiumState,
   qualiPanelParts,
   qualificationDefSchema,
   qualityConfigSchema,

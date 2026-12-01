@@ -155,7 +155,15 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
  * 403-Seite. `module` gesetzt = die Seite gehört zu einem auf diesem Server ausgeschalteten Modul (Name, '' = unbekannt) –
  * dann hilft keine weitere Berechtigung, sondern nur das Einschalten des Moduls (`manage`: Link zur Modulverwaltung).
  */
-export function Forbidden({ module, manage, serverDisabled }: { module?: string; manage?: boolean; serverDisabled?: boolean }) {
+export function Forbidden({ module, manage, serverDisabled, premium }: { module?: string; manage?: boolean; serverDisabled?: boolean; premium?: boolean }) {
+  if (premium) return (
+    <div role="alert" className="mx-auto max-w-md py-16 text-center">
+      <p className="text-5xl font-bold text-warning">⭐</p>
+      <h1 className="mt-2 text-lg font-semibold">Premium nötig</h1>
+      <p className="mt-1 text-sm text-muted">{module ? `„${module}“` : 'Dieses Modul'} gibt es auf diesem Server nur mit Premium. {manage ? 'Einen Premium-Code kannst du in der Server-Verwaltung einlösen.' : 'Wende dich an einen Administrator deines Servers.'}</p>
+      {manage && <Link to="/admin/multi-server" className="mt-4 inline-block rounded-md bg-primary px-3.5 py-2 text-sm font-medium text-primary-fg">Premium-Code einlösen</Link>}
+    </div>
+  );
   if (serverDisabled) return (
     <div role="alert" className="mx-auto max-w-md py-16 text-center">
       <p className="text-5xl font-bold text-muted">403</p>

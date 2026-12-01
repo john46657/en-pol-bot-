@@ -11,6 +11,7 @@ import { DUMMY_HASH, hashPassword, verifyPassword } from './password';
 import { AppError } from '../common/errors';
 import { loadEnv } from '../config/env';
 import { TwoFactorService } from './two-factor.service';
+import { premiumLockedFor } from '../owner-monitor/premium-store';
 
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -125,11 +126,12 @@ export class AuthService {
     const guild = currentGuild();
     const current = guild ? await this.authz.server(guild) : null;
     const modulesOff = current ? [...(await this.authz.disabledModules(current.id))] : [];
+    const modulesPremium = current ? await premiumLockedFor(this.prisma, current.guildId) : [];
     return {
       id: u.id, username: u.username, displayName: u.displayName, robloxUserId: u.robloxUserId, robloxUsername: u.robloxUsername,
       // Rollen, die im gewählten Server gelten; `servers` = Server, auf denen man eigene Server-Rollen hat
       roles: u.roles.filter((r) => active.has(r.roleId)).map((r) => r.role.name), permissions: await this.authz.effective(userId), lastLogin: u.lastLogin,
-      twoFactor: !!u.totpEnabledAt, guildId: currentGuild(), servers: servers.map((s) => s.guildId), globalAdmin: owner, modulesOff,
+      twoFactor: !!u.totpEnabledAt, guildId: currentGuild(), servers: servers.map((s) => s.guildId), globalAdmin: owner, modulesOff, modulesPremium,
       // nicht freigeschalteter (z. B. vom Bot nur entdeckter) Server: alle Module außer dem Grundsystem gesperrt
       serverDisabled: !!current && (current.status === 'DISABLED' || !!current.archivedAt),
     };

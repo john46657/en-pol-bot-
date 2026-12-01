@@ -4971,6 +4971,32 @@ function titleSimilarity(a, b) {
   const inter = [...x].filter((w) => y.has(w)).length;
   return inter / (x.size + y.size - inter);
 }
+
+// src/server-premium.ts
+var PREMIUM_TIERS = ["premium", "premium_plus"];
+var PREMIUM_TIER_LABEL = { premium: "Premium", premium_plus: "Premium+" };
+var isPremiumTier = (t2) => typeof t2 === "string" && PREMIUM_TIERS.includes(t2);
+var premiumRank = (t2) => t2 ? PREMIUM_TIERS.indexOf(t2) + 1 : 0;
+var DAY = 864e5;
+function premiumState(grant, now = /* @__PURE__ */ new Date()) {
+  if (!grant) return { active: false, tier: null, expiresAt: null, daysLeft: null, expired: false };
+  const end = grant.expiresAt ? new Date(grant.expiresAt).getTime() : null;
+  if (end !== null && end <= now.getTime()) return { active: false, tier: null, expiresAt: grant.expiresAt, daysLeft: 0, expired: true };
+  return { active: true, tier: grant.tier, expiresAt: grant.expiresAt, daysLeft: end === null ? null : Math.ceil((end - now.getTime()) / DAY), expired: false };
+}
+function extendPremium(currentEnd, days, now = /* @__PURE__ */ new Date(), wasActive = true) {
+  if (days === null) return null;
+  if (wasActive && currentEnd === null) return null;
+  const base = currentEnd && new Date(currentEnd).getTime() > now.getTime() ? new Date(currentEnd).getTime() : now.getTime();
+  return new Date(base + days * DAY).toISOString();
+}
+var LOCKABLE_MODULES = MODULES.filter((m) => !m.system);
+function premiumLockedModules(locked, state) {
+  const rank = state.active ? premiumRank(state.tier) : 0;
+  return Object.entries(locked).filter(([key3, tier]) => LOCKABLE_MODULES.some((m) => m.key === key3) && premiumRank(tier) > rank).map(([key3]) => key3);
+}
+var normalizePremiumCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 Tag" : `${days} Tage`;
 export {
   ACCESS_AREAS,
   ACCESS_LEVELS,
@@ -5110,6 +5136,7 @@ export {
   LOAD_DOT,
   LOAD_LABEL,
   LOAD_WARN_RATIO,
+  LOCKABLE_MODULES,
   LOCKOUT_CRITICAL,
   LOG_CATEGORIES,
   LOG_DEFAULT_OFF,
@@ -5144,6 +5171,8 @@ export {
   PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
+  PREMIUM_TIERS,
+  PREMIUM_TIER_LABEL,
   PRIORITIES,
   PRIORITY_LABEL,
   PROFILE_FIELDS,
@@ -5282,6 +5311,7 @@ export {
   examProblems,
   examSchema,
   expandRecurrence,
+  extendPremium,
   fieldOptions,
   fieldValue,
   fillTemplate,
@@ -5323,6 +5353,7 @@ export {
   isHttpUrl,
   isInputQuestion,
   isPermissionKey,
+  isPremiumTier,
   isRadioAuthorized,
   isRadioRoleOnly,
   isRemovedExamTask,
@@ -5374,6 +5405,7 @@ export {
   nextRecurrence,
   nextWeekStart,
   normalizeField,
+  normalizePremiumCode,
   normalizeRating,
   notificationEvent,
   notifyRuleSchema,
@@ -5411,6 +5443,10 @@ export {
   postalPosition,
   practicalCriterionSchema,
   practicalExamSchema,
+  premiumDaysLabel,
+  premiumLockedModules,
+  premiumRank,
+  premiumState,
   qualiPanelParts,
   qualificationDefSchema,
   qualityConfigSchema,

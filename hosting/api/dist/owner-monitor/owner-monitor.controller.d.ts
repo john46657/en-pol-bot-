@@ -6,6 +6,7 @@ import { OwnerMonitorService } from './owner-monitor.service';
 import { OwnerModerationService } from './owner-moderation.service';
 import { OwnerToolsService } from './owner-tools.service';
 import { OwnerAlertsService } from './owner-alerts.service';
+import { OwnerPremiumService } from './owner-premium.service';
 declare const msgQ: z.ZodObject<{
     before: z.ZodOptional<z.ZodString>;
     after: z.ZodOptional<z.ZodString>;
@@ -342,6 +343,80 @@ declare const statsQ: z.ZodObject<{
 }, {
     guildId?: string | undefined;
 }>;
+declare const premiumBulkBody: z.ZodEffects<z.ZodObject<{
+    guildIds: z.ZodArray<z.ZodString, "many">;
+    action: z.ZodEnum<["grant", "extend", "revoke"]>;
+    tier: z.ZodOptional<z.ZodEnum<["premium", "premium_plus"]>>;
+    days: z.ZodNullable<z.ZodNumber>;
+    note: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, "strip", z.ZodTypeAny, {
+    guildIds: string[];
+    action: "grant" | "revoke" | "extend";
+    days: number | null;
+    note?: string | null | undefined;
+    tier?: "premium" | "premium_plus" | undefined;
+}, {
+    guildIds: string[];
+    action: "grant" | "revoke" | "extend";
+    days: number | null;
+    note?: string | null | undefined;
+    tier?: "premium" | "premium_plus" | undefined;
+}>, {
+    guildIds: string[];
+    action: "grant" | "revoke" | "extend";
+    days: number | null;
+    note?: string | null | undefined;
+    tier?: "premium" | "premium_plus" | undefined;
+}, {
+    guildIds: string[];
+    action: "grant" | "revoke" | "extend";
+    days: number | null;
+    note?: string | null | undefined;
+    tier?: "premium" | "premium_plus" | undefined;
+}>;
+declare const premiumModulesBody: z.ZodObject<{
+    locked: z.ZodRecord<z.ZodString, z.ZodEnum<["premium", "premium_plus"]>>;
+}, "strip", z.ZodTypeAny, {
+    locked: Record<string, "premium" | "premium_plus">;
+}, {
+    locked: Record<string, "premium" | "premium_plus">;
+}>;
+declare const premiumCodesBody: z.ZodObject<{
+    tier: z.ZodEnum<["premium", "premium_plus"]>;
+    days: z.ZodNullable<z.ZodNumber>;
+    count: z.ZodDefault<z.ZodNumber>;
+    note: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, "strip", z.ZodTypeAny, {
+    count: number;
+    tier: "premium" | "premium_plus";
+    days: number | null;
+    note?: string | null | undefined;
+}, {
+    tier: "premium" | "premium_plus";
+    days: number | null;
+    count?: number | undefined;
+    note?: string | null | undefined;
+}>;
+declare const bannerBody: z.ZodObject<{
+    text: z.ZodString;
+    level: z.ZodEnum<["info", "warning", "danger"]>;
+    until: z.ZodNullable<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    text: string;
+    level: "info" | "danger" | "warning";
+    until: string | null;
+}, {
+    text: string;
+    level: "info" | "danger" | "warning";
+    until: string | null;
+}>;
+declare const redeemBody: z.ZodObject<{
+    code: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    code: string;
+}, {
+    code: string;
+}>;
 declare const logsQ: z.ZodObject<{
     after: z.ZodOptional<z.ZodNumber>;
     source: z.ZodOptional<z.ZodEnum<["api", "bot"]>>;
@@ -366,7 +441,8 @@ export declare class OwnerMonitorController {
     private readonly mod;
     private readonly tools;
     private readonly alerts;
-    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService, tools: OwnerToolsService, alerts: OwnerAlertsService);
+    private readonly premium;
+    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService, tools: OwnerToolsService, alerts: OwnerAlertsService, premium: OwnerPremiumService);
     private owner;
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     me(a: Actor): Promise<{
@@ -571,6 +647,90 @@ export declare class OwnerMonitorController {
         lines: import("./log-capture").LogLine[];
         lastSeq: number;
     }>;
+    premiumOverview(a: Actor): Promise<{
+        servers: ({
+            grant: import("@enrp/shared").PremiumGrant | null;
+            state: import("@enrp/shared").PremiumState;
+            soon: boolean;
+            locked: string[];
+            guildId: string;
+            name: string;
+            status: string;
+            registeredAt: string;
+            members: number;
+            modulesOff: string[];
+            registered: boolean;
+        } | {
+            grant: import("@enrp/shared").PremiumGrant | null;
+            state: import("@enrp/shared").PremiumState;
+            soon: boolean;
+            locked: string[];
+            guildId: string;
+            name: string;
+            status: string;
+            registeredAt: null;
+            members: number;
+            modulesOff: never[];
+            registered: boolean;
+        })[];
+        locked: Record<string, "premium" | "premium_plus">;
+        modules: {
+            key: string;
+            name: string;
+            description: string;
+        }[];
+        codes: {
+            id: string;
+            hint: string;
+            tier: import("@enrp/shared").PremiumTier;
+            days: number | null;
+            note: string | null;
+            createdAt: string;
+            usedAt: string | null;
+            usedBy: string | null;
+            usedByName: string | null;
+        }[];
+        history: import("./premium-store").PremiumHistory[];
+        summary: {
+            active: number;
+            soon: number;
+            expired: number;
+            openCodes: number;
+        };
+    }>;
+    /** Premium vergeben / verlängern / entziehen – für einen oder viele Server auf einmal. */
+    premiumBulk(a: Actor, b: z.infer<typeof premiumBulkBody>): Promise<{
+        results: {
+            guildId: string;
+            ok: boolean;
+            message?: string;
+        }[];
+    }>;
+    /** Module, die nur mit Premium laufen. */
+    premiumModules(a: Actor, b: z.infer<typeof premiumModulesBody>): Promise<{
+        locked: Record<string, "premium" | "premium_plus">;
+    }>;
+    premiumCodes(a: Actor, b: z.infer<typeof premiumCodesBody>): Promise<{
+        codes: string[];
+    }>;
+    premiumDeleteCode(a: Actor, id: string): Promise<void>;
+    /** Mitteilung oben in allen Dashboards (z. B. Wartung). */
+    setBanner(a: Actor, b: z.infer<typeof bannerBody>): Promise<{
+        banner: {
+            updatedAt: string;
+            text: string;
+            level: "info" | "warning" | "danger";
+            until: string | null;
+        } | null;
+    }>;
+    clearBanner(a: Actor): Promise<{
+        banner: {
+            updatedAt: string;
+            text: string;
+            level: "info" | "warning" | "danger";
+            until: string | null;
+        } | null;
+    }>;
 }
 declare const feedBody: z.ZodObject<{
     messages: z.ZodArray<z.ZodObject<{
@@ -765,5 +925,40 @@ export declare class OwnerBotController {
     status(b: z.infer<typeof statusBody>): void;
     /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
     logs(b: z.infer<typeof botLogsBody>): void;
+}
+/** Premium-Stand des gewählten Servers (Dashboard + `/premium`), Code einlösen, Mitteilung des Owners. */
+export declare class PremiumController {
+    private readonly premium;
+    constructor(premium: OwnerPremiumService);
+    status(): Promise<{
+        guildId: null;
+        state: import("@enrp/shared").PremiumState;
+        tierLabel: null;
+        locked: never[];
+        lockedAll: {};
+        banner: import("./owner-premium.service").Banner | null;
+        soon?: undefined;
+    } | {
+        guildId: string;
+        state: import("@enrp/shared").PremiumState;
+        tierLabel: string | null;
+        soon: boolean;
+        locked: string[];
+        lockedAll: {
+            [k: string]: {
+                tier: "premium" | "premium_plus";
+                tierLabel: string;
+                name: string;
+            };
+        };
+        banner: import("./owner-premium.service").Banner | null;
+    }>;
+    banner(): Promise<{
+        banner: import("./owner-premium.service").Banner | null;
+    }>;
+    redeem(a: Actor, b: z.infer<typeof redeemBody>): Promise<{
+        state: import("@enrp/shared").PremiumState;
+        tierLabel: string;
+    }>;
 }
 export {};
