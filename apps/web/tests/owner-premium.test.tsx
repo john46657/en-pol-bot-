@@ -14,7 +14,7 @@ const overview = {
     { guildId: '111111111111111111', name: 'Alpha', status: 'ACTIVE', registered: true, members: 12, modulesOff: [], grant: { tier: 'premium', since: '2026-11-01T00:00:00Z', expiresAt: '2026-12-05T00:00:00Z', note: 'Partner', source: 'owner' }, state: { active: true, tier: 'premium', expiresAt: '2026-12-05T00:00:00Z', daysLeft: 4, expired: false }, soon: true, locked: [] },
     { guildId: '222222222222222222', name: 'Beta', status: 'ACTIVE', registered: true, members: 3, modulesOff: ['cad'], grant: null, state: none, soon: false, locked: ['cad'] },
   ],
-  locked: { cad: 'premium' },
+  locked: { cad: 'premium' }, trial: { days: 7, tier: 'premium' }, remind: true, trialsUsed: 2,
   modules: [{ key: 'cad', name: 'CAD-Leitstelle', description: 'Einsätze' }, { key: 'support', name: 'Support-Tickets', description: 'Tickets' }],
   codes: [{ id: 'c1', hint: 'WXYZ', tier: 'premium', days: 30, note: null, createdAt: '2026-11-30T00:00:00Z', usedAt: null, usedByName: null }],
   history: [{ at: '2026-11-30T10:00:00Z', guildId: '111111111111111111', name: 'Alpha', action: 'grant', tier: 'premium', expiresAt: '2026-12-05T00:00:00Z', note: null }],

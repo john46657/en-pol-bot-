@@ -18,8 +18,8 @@ export interface PremiumGrant {
   /** Ende (ISO) oder `null` = unbegrenzt */
   expiresAt: string | null;
   note: string | null;
-  /** owner = vom Owner vergeben, code = per Code eingelöst */
-  source: 'owner' | 'code';
+  /** owner = vom Owner vergeben, code = per Code eingelöst, trial = Testphase */
+  source: 'owner' | 'code' | 'trial';
 }
 
 export interface PremiumState { active: boolean; tier: PremiumTier | null; expiresAt: string | null; daysLeft: number | null; expired: boolean }
@@ -59,3 +59,29 @@ export const normalizePremiumCode = (s: string) => s.toUpperCase().replace(/[^A-
 
 /** Lesbare Dauer: „unbegrenzt“, „30 Tage“, „1 Tag“. */
 export const premiumDaysLabel = (days: number | null) => (days === null ? 'unbegrenzt' : days === 1 ? '1 Tag' : `${days} Tage`);
+
+/** Erinnerungsstufe für den Ablauf: 7 Tage vorher, 1 Tag vorher, abgelaufen – oder keine. */
+export type PremiumReminder = 'd7' | 'd1' | 'expired';
+export function premiumReminderStage(state: PremiumState): PremiumReminder | null {
+  if (state.expired) return 'expired';
+  if (!state.active || state.daysLeft === null) return null;
+  if (state.daysLeft <= 1) return 'd1';
+  if (state.daysLeft <= 7) return 'd7';
+  return null;
+}
+export const PREMIUM_REMINDER_LABEL: Record<PremiumReminder, string> = { d7: 'läuft in höchstens 7 Tagen ab', d1: 'läuft in höchstens 1 Tag ab', expired: 'ist abgelaufen' };
+
+/** Sperren & Wartung des Bot-Owners, wie sie der Bot abruft. */
+export interface OwnerControlState { ownerId: string | null; maintenance: { on: boolean; message: string }; blockedGuilds: string[]; blockedUsers: string[] }
+
+/**
+ * Antwort des Bots statt der Ausführung (gesperrt oder Wartung) – `null` = normal weiter.
+ * Der Bot-Owner ist von allem ausgenommen.
+ */
+export function ownerGateMessage(s: OwnerControlState | null, userId: string, guildId: string | null): string | null {
+  if (!s || (s.ownerId && userId === s.ownerId)) return null;
+  if (s.blockedUsers.includes(userId)) return '⛔ Du bist für diesen Bot gesperrt.';
+  if (guildId && s.blockedGuilds.includes(guildId)) return '⛔ Dieser Server ist für diesen Bot gesperrt.';
+  if (s.maintenance.on) return `🛠️ ${s.maintenance.message || 'Der Bot wird gerade gewartet. Bitte versuche es später noch einmal.'}`;
+  return null;
+}

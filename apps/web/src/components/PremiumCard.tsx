@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Gem, Lock } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Badge, Button, Card, ErrorState, Input } from './ui';
+import { Badge, Button, Card, ErrorState, Input, confirmDialog } from './ui';
 
-interface Status { guildId: string | null; state: { active: boolean; expired: boolean; expiresAt: string | null; daysLeft: number | null }; tierLabel: string | null; soon?: boolean; locked: string[]; lockedAll: Record<string, { name: string; tierLabel: string }> }
+interface Status { guildId: string | null; trial: { available: boolean; used: boolean; days: number; tierLabel: string } | null; state: { active: boolean; expired: boolean; expiresAt: string | null; daysLeft: number | null }; tierLabel: string | null; soon?: boolean; locked: string[]; lockedAll: Record<string, { name: string; tierLabel: string }> }
 const date = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Premium des gewählten Servers: Stand, Premium-Module, Code einlösen (Recht „Module verwalten“). */
@@ -14,6 +14,7 @@ export function PremiumCard() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['premium', 'status', user?.guildId], queryFn: () => api<Status>('/premium/status'), enabled: !!user?.guildId });
   const [code, setCode] = useState('');
+  const trial = useMutation({ mutationFn: () => api<{ tierLabel: string }>('/premium/trial', { method: 'POST' }), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['premium'] }); void qc.invalidateQueries({ queryKey: ['me'] }); } });
   const redeem = useMutation({ mutationFn: () => api<{ tierLabel: string }>('/premium/redeem', { method: 'POST', body: { code } }), onSuccess: () => { setCode(''); void qc.invalidateQueries({ queryKey: ['premium'] }); void qc.invalidateQueries({ queryKey: ['me'] }); } });
   if (!user?.guildId || !q.data) return q.error ? <ErrorState error={q.error} /> : null;
   const s = q.data;
@@ -35,6 +36,14 @@ export function PremiumCard() {
           <Button type="submit" disabled={code.trim().length < 8 || redeem.isPending}>Einlösen</Button>
         </form>
       )}
+      {can('modules.manage') && s.trial?.available && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+          <span className="flex-1">Kostenlos testen: {s.trial.days} Tage {s.trial.tierLabel} – einmal je Server.</span>
+          <Button variant="secondary" disabled={trial.isPending} onClick={async () => { if (await confirmDialog(`Testphase jetzt starten? Sie läuft ${s.trial!.days} Tage und geht je Server nur einmal.`, { title: 'Testphase starten', confirmLabel: 'Starten' })) trial.mutate(); }}>Testphase starten</Button>
+        </div>
+      )}
+      {trial.error && <ErrorState error={trial.error} />}
+      {trial.isSuccess && <p className="mt-2 text-sm text-success">Testphase läuft – dieser Server hat jetzt {trial.data.tierLabel}.</p>}
       {redeem.error && <ErrorState error={redeem.error} />}
       {redeem.isSuccess && <p className="mt-2 text-sm text-success">Eingelöst – dieser Server hat jetzt {redeem.data.tierLabel}.</p>}
     </Card>

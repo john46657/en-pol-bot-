@@ -1,12 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { extendPremium, LOCKABLE_MODULES, normalizePremiumCode, PREMIUM_TIER_LABEL, premiumLockedModules, premiumRank, premiumState, type PremiumGrant, type PremiumTier } from '@enrp/shared';
+import { extendPremium, LOCKABLE_MODULES, PREMIUM_REMINDER_LABEL, premiumReminderStage, normalizePremiumCode, PREMIUM_TIER_LABEL, premiumLockedModules, premiumRank, premiumState, type PremiumGrant, type PremiumTier } from '@enrp/shared';
 import { AuthorizationService } from '../authz/authorization.service';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { AppError } from '../common/errors';
 import { currentGuild, runInGuild } from '../common/guild-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { loadEnv } from '../config/env';
+import { discord } from './discord-rest';
+import { OwnerMonitorService } from './owner-monitor.service';
 import { invalidatePremium, readPremium, writePremium, type PremiumData, type PremiumHistory } from './premium-store';
 
 export interface BulkPremium { guildIds: string[]; action: 'grant' | 'extend' | 'revoke'; tier?: PremiumTier; days: number | null; note?: string | null }
@@ -29,9 +32,22 @@ function newCode(): string {
  * und lösen Codes ein. Ohne gesperrte Module ändert Premium an den Funktionen nichts.
  */
 @Injectable()
-export class OwnerPremiumService {
+export class OwnerPremiumService implements OnModuleInit, OnModuleDestroy {
   private bannerCache: { at: number; banner: Banner | null } | null = null;
-  constructor(private readonly prisma: PrismaService, private readonly authz: AuthorizationService, private readonly audit: AuditService) {}
+  private timer: NodeJS.Timeout | null = null;
+  private readonly env = loadEnv();
+  private readonly log = new Logger('OwnerPremium');
+  constructor(private readonly prisma: PrismaService, private readonly authz: AuthorizationService, private readonly audit: AuditService, private readonly owner: OwnerMonitorService) {}
+
+  /** Ablauf-Erinnerungen: kurz nach dem Start und dann stündlich (nicht in Tests). */
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    const run = () => void this.remindTick().catch((e) => this.log.warn(`Erinnerungen: ${e instanceof Error ? e.message : e}`));
+    setTimeout(run, 60_000).unref();
+    this.timer = setInterval(run, 3_600_000);
+    this.timer.unref();
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async names(): Promise<Map<string, string>> {
     const rows = await this.prisma.discordServer.findMany({ select: { guildId: true, name: true } });
@@ -66,6 +82,7 @@ export class OwnerPremiumService {
     return {
       servers,
       locked: d.locked,
+      trial: d.trial, remind: d.remind, trialsUsed: Object.keys(d.trials).length,
       modules: LOCKABLE_MODULES.map((m) => ({ key: m.key, name: m.name, description: m.description })),
       codes: d.codes.map(({ hash: _h, ...c }) => c).reverse(),
       history: [...d.history].reverse().slice(0, 200),
@@ -104,6 +121,49 @@ export class OwnerPremiumService {
     return { results };
   }
 
+  /** Testphase (Tage, 0 = aus; Stufe) und Ablauf-Erinnerungen. */
+  async setSettings(b: { trial: { days: number; tier: PremiumTier }; remind: boolean }) {
+    const d = await readPremium(this.prisma, true);
+    d.trial = b.trial; d.remind = b.remind;
+    await this.save(d);
+    return { trial: d.trial, remind: d.remind };
+  }
+
+  /**
+   * Erinnerungen an den Owner: 7 Tage und 1 Tag vor Ablauf sowie beim Ablauf – je Stufe und Ablaufdatum genau einmal
+   * (übersteht Neustarts). Gibt die gemeldeten Server zurück; ohne Owner-ID oder Token wird nichts als gemeldet markiert.
+   */
+  async remindTick(now = new Date()) {
+    const d = await readPremium(this.prisma, true);
+    if (!d.remind) return [];
+    const names = await this.names();
+    const due: { guildId: string; name: string; text: string; key: string }[] = [];
+    for (const [guildId, grant] of Object.entries(d.servers)) {
+      const stage = premiumReminderStage(premiumState(grant, now));
+      if (!stage) continue;
+      const key = `${stage}@${grant.expiresAt}`;
+      if (d.notified[guildId] === key) continue;
+      // abgelaufen, aber nie vorher gemeldet → trotzdem nur die Ablauf-Meldung
+      const name = names.get(guildId) ?? guildId;
+      due.push({ guildId, name, key, text: `**${name}**: ${PREMIUM_TIER_LABEL[grant.tier]} ${PREMIUM_REMINDER_LABEL[stage]}${grant.expiresAt ? ` (${new Date(grant.expiresAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })})` : ''}${grant.note ? ` – ${grant.note}` : ''}` });
+    }
+    if (!due.length) return [];
+    const ownerId = await this.owner.ownerDiscordId();
+    const token = this.env.DISCORD_TOKEN;
+    if (!ownerId || !token) return [];
+    const ch = await discord(token, 'POST', '/users/@me/channels', { recipient_id: ownerId });
+    if (!ch.ok) return [];
+    const { id } = (await ch.json()) as { id: string };
+    const r = await discord(token, 'POST', `/channels/${id}/messages`, {
+      embeds: [{ title: '⭐ Premium-Erinnerung', color: 0xf59e0b, description: due.map((x) => `• ${x.text}`).join('\n').slice(0, 4000), footer: { text: 'Verlängern im Owner-Bereich → Premium' } }],
+      allowed_mentions: { parse: [] },
+    });
+    if (!r.ok) return [];
+    for (const x of due) d.notified[x.guildId] = x.key;
+    await writePremium(this.prisma, d);
+    return due.map((x) => x.guildId);
+  }
+
   /** Welche Module nur mit (welcher) Premium-Stufe laufen. Leer = alles frei. */
   async setLocked(locked: Record<string, PremiumTier>) {
     for (const k of Object.keys(locked)) if (!LOCKABLE_MODULES.some((m) => m.key === k)) throw new AppError('VALIDATION_FAILED', `Modul „${k}“ kann nicht gesperrt werden.`);
@@ -140,11 +200,12 @@ export class OwnerPremiumService {
   async status() {
     const guildId = currentGuild();
     const banner = await this.banner();
-    if (!guildId) return { guildId: null, state: premiumState(null), tierLabel: null, locked: [], lockedAll: {}, banner };
+    if (!guildId) return { guildId: null, trial: null, state: premiumState(null), tierLabel: null, locked: [], lockedAll: {}, banner };
     const d = await readPremium(this.prisma);
     const state = premiumState(d.servers[guildId]);
     const lockedAll = Object.fromEntries(Object.entries(d.locked).map(([k, t]) => [k, { tier: t, tierLabel: PREMIUM_TIER_LABEL[t], name: LOCKABLE_MODULES.find((m) => m.key === k)?.name ?? k }]));
-    return { guildId, state, tierLabel: state.tier ? PREMIUM_TIER_LABEL[state.tier] : null, soon: state.active && state.daysLeft !== null && state.daysLeft <= SOON_DAYS, locked: premiumLockedModules(d.locked, state), lockedAll, banner };
+    const trial = { available: d.trial.days > 0 && !d.trials[guildId] && !state.active, used: !!d.trials[guildId], days: d.trial.days, tierLabel: PREMIUM_TIER_LABEL[d.trial.tier] };
+    return { guildId, trial, state, tierLabel: state.tier ? PREMIUM_TIER_LABEL[state.tier] : null, soon: state.active && state.daysLeft !== null && state.daysLeft <= SOON_DAYS, locked: premiumLockedModules(d.locked, state), lockedAll, banner };
   }
 
   /** Code auf dem gewählten Server einlösen (Recht `modules.manage`): höhere Stufe gewinnt, die Tage werden angehängt. */
@@ -168,6 +229,26 @@ export class OwnerPremiumService {
     d.history.push(entry);
     await this.save(d);
     await this.audit.record(actor, { action: 'premium.redeem', module: 'core', entityType: 'Premium', after: { guildId, tier: g.tier, expiresAt: g.expiresAt } }).catch(() => undefined);
+    return { state: premiumState(g, now), tierLabel: PREMIUM_TIER_LABEL[g.tier] };
+  }
+
+  /** Testphase auf dem gewählten Server starten (Recht `modules.manage`): je Server nur einmal, nicht bei laufendem Premium. */
+  async startTrial(actor: Actor) {
+    const guildId = currentGuild();
+    if (!guildId) throw new AppError('VALIDATION_FAILED', 'Wähle oben zuerst einen Server.');
+    const server = await this.authz.server(guildId);
+    if (!server || server.archivedAt) throw new AppError('NOT_FOUND', 'Dieser Server ist nicht registriert.');
+    const d = await readPremium(this.prisma, true);
+    if (d.trial.days <= 0) throw new AppError('VALIDATION_FAILED', 'Eine Testphase wird gerade nicht angeboten.');
+    if (d.trials[guildId]) throw new AppError('CONFLICT', 'Dieser Server hat die Testphase schon genutzt.');
+    const now = new Date();
+    if (premiumState(d.servers[guildId], now).active) throw new AppError('CONFLICT', 'Dieser Server hat schon Premium.');
+    const g: PremiumGrant = { tier: d.trial.tier, since: now.toISOString(), expiresAt: new Date(now.getTime() + d.trial.days * 86_400_000).toISOString(), note: 'Testphase', source: 'trial' };
+    d.servers[guildId] = g;
+    d.trials[guildId] = now.toISOString();
+    d.history.push({ at: now.toISOString(), guildId, name: server.name, action: 'trial', tier: g.tier, expiresAt: g.expiresAt, note: `${d.trial.days} Tage`, by: actor.userId ?? 'bot' });
+    await this.save(d);
+    await this.audit.record(actor, { action: 'premium.trial', module: 'core', entityType: 'Premium', after: { guildId, tier: g.tier, expiresAt: g.expiresAt } }).catch(() => undefined);
     return { state: premiumState(g, now), tierLabel: PREMIUM_TIER_LABEL[g.tier] };
   }
 

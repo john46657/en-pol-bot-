@@ -20,6 +20,7 @@ import { errorReply, type ButtonSpec, type EmbedData, type ModalSpec, type Reply
 import { createLive } from './live';
 import { startOutboxLoop } from './outbox';
 import { captureOutput, startOwnerReporter, type FeedSource } from './owner-report';
+import { OwnerGate } from './owner-gate';
 import type { DiscordConfig, Platform } from './platform';
 import { robloxCheck, robloxLookup } from './roblox';
 import { createWelcome, type MemberEvent } from './welcome';
@@ -422,6 +423,9 @@ const botProfile: BotProfileActions = {
 let currentPresence: SavedPresence | null = null;
 /** Owner-Bereich im Dashboard: Live-Feed + Bot-Status (startet mit dem Bot). */
 let ownerFeed: ReturnType<typeof startOwnerReporter> | null = null;
+/** Sperren & Wartung des Bot-Owners (Stand alle 30 s von der API). */
+const ownerGate = new OwnerGate(api, () => (client.isReady() ? client : null));
+let stopGate: (() => void) | null = null;
 
 const DENIED = errorReply('Die Rechteprüfung ist fehlgeschlagen – Aktion aus Sicherheitsgründen abgelehnt. Bitte erneut versuchen.');
 /** Modul eines Buttons/Menüs (Präfix) – für ausgeblendete Module im Bot. */
@@ -663,6 +667,13 @@ function wire(c: Client) {
   c.on('error', (e) => console.error('discord client error:', e.message));
   c.on('shardError', (e, id) => console.error(`discord shard ${id} error:`, e.message));
   c.on('interactionCreate', (i: Interaction) => {
+    // gesperrt oder Wartung: nur ein Hinweis (der Bot-Owner ist ausgenommen; die API prüft Sperren zusätzlich selbst)
+    const gate = ownerGate.message(i.user.id, i.guildId ?? null);
+    if (gate) {
+      if (i.isAutocomplete()) void i.respond([]).catch(() => undefined);
+      else if (i.isRepliable()) void i.reply({ content: gate, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => undefined);
+      return;
+    }
     // Server der Interaktion → API prüft Rechte für genau diesen Server (Server laufen getrennt)
     const task = guildScope.run(i.guildId ?? null, () => rolesScope.run(rolesOf(i.member), () => i.isChatInputCommand() ? handleCommand(i) : i.isAutocomplete() ? handleAutocomplete(i) : i.isButton() || i.isModalSubmit() || i.isAnySelectMenu() ? handleComponent(i) : undefined));
     void task?.catch((e) => console.error('interaction failed:', e instanceof Error ? e.message : e));
@@ -696,7 +707,7 @@ function wire(c: Client) {
   // Direktnachrichten: Antworten auf Bewerbungsfragen (Bewerbung bei EN Polizei und Qualifikationen)
   c.on('messageCreate', (m: Message) => {
     if (m.inGuild()) { ownerFeed?.push(m as unknown as FeedSource); void tickets.onMessage(m); return; } // Verlauf der Support-Tickets
-    if (m.author.bot) return;
+    if (m.author.bot || ownerGate.state?.blockedUsers.includes(m.author.id)) return;
     void handleDirectMessage({ userId: m.author.id, userName: m.author.username, content: m.content, api, sendDm: (u, msg) => platform.sendDm(u, msg), robloxLookup: (n) => robloxLookup(n), robloxCheck: (n) => robloxCheck(n) })
       .catch((e) => console.error('direct message handling failed:', e instanceof Error ? e.message : e));
   });
@@ -777,7 +788,14 @@ function wireReady(client0: Client) {
   const all = new Map([...c.guilds.cache.values()].map((g) => [g.id, g.name]));
   for (const g of guildIds(cfg)) if (!all.has(g)) all.set(g, g);
   for (const [id, name] of all) await register(id, name);
-  c.on('guildCreate', (g) => { console.log(`added to server ${g.name}`); void register(g.id, g.name); });
+  c.on('guildCreate', (g) => {
+    console.log(`added to server ${g.name}`);
+    // vom Bot-Owner gesperrter Server: sofort wieder verlassen
+    if (ownerGate.state?.blockedGuilds.includes(g.id)) { void ownerGate.leaveBlocked(); return; }
+    void register(g.id, g.name);
+  });
+  stopGate?.();
+  stopGate = ownerGate.start();
   // Teamliste und Voice-Widget im Dashboard (alle 5 s und bei Änderungen)
   const presence = startPresenceReporter(() => client, api, { members: intents.members, presences: intents.presences });
   ownerFeed?.stop();

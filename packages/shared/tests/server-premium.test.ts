@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extendPremium, normalizePremiumCode, premiumLockedModules, premiumRank, premiumState, type PremiumGrant } from '../src/server-premium';
+import { extendPremium, ownerGateMessage, premiumReminderStage, normalizePremiumCode, premiumLockedModules, premiumRank, premiumState, type PremiumGrant } from '../src/server-premium';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const grant = (over: Partial<PremiumGrant> = {}): PremiumGrant => ({ tier: 'premium', since: '2026-11-01T00:00:00Z', expiresAt: '2026-12-11T12:00:00Z', note: null, source: 'owner', ...over });
@@ -32,5 +32,24 @@ describe('Server-Premium', () => {
   it('Rang und Code-Normalisierung', () => {
     expect([premiumRank(null), premiumRank('premium'), premiumRank('premium_plus')]).toEqual([0, 1, 2]);
     expect(normalizePremiumCode(' prem-ab12 cd34 ')).toBe('PREMAB12CD34');
+  });
+
+  it('Erinnerungsstufen', () => {
+    expect(premiumReminderStage(premiumState(grant({ expiresAt: '2027-01-01T00:00:00Z' }), now))).toBeNull();
+    expect(premiumReminderStage(premiumState(grant(), now))).toBeNull(); // 10 Tage
+    expect(premiumReminderStage(premiumState(grant({ expiresAt: '2026-12-06T12:00:00Z' }), now))).toBe('d7');
+    expect(premiumReminderStage(premiumState(grant({ expiresAt: '2026-12-02T10:00:00Z' }), now))).toBe('d1');
+    expect(premiumReminderStage(premiumState(grant({ expiresAt: '2026-12-01T00:00:00Z' }), now))).toBe('expired');
+    expect(premiumReminderStage(premiumState(grant({ expiresAt: null }), now))).toBeNull();
+  });
+
+  it('Sperren und Wartung im Bot; der Owner ist ausgenommen', () => {
+    const s = { ownerId: '1', maintenance: { on: false, message: '' }, blockedGuilds: ['g1'], blockedUsers: ['u1'] };
+    expect(ownerGateMessage(s, 'u2', 'g2')).toBeNull();
+    expect(ownerGateMessage(s, 'u1', 'g2')).toMatch(/Du bist/);
+    expect(ownerGateMessage(s, 'u2', 'g1')).toMatch(/Server/);
+    expect(ownerGateMessage(s, '1', 'g1')).toBeNull();
+    expect(ownerGateMessage({ ...s, maintenance: { on: true, message: 'Update' } }, 'u2', null)).toBe('🛠️ Update');
+    expect(ownerGateMessage(null, 'u1', 'g1')).toBeNull();
   });
 });

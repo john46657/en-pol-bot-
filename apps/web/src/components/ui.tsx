@@ -155,7 +155,14 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
  * 403-Seite. `module` gesetzt = die Seite gehört zu einem auf diesem Server ausgeschalteten Modul (Name, '' = unbekannt) –
  * dann hilft keine weitere Berechtigung, sondern nur das Einschalten des Moduls (`manage`: Link zur Modulverwaltung).
  */
-export function Forbidden({ module, manage, serverDisabled, premium }: { module?: string; manage?: boolean; serverDisabled?: boolean; premium?: boolean }) {
+export function Forbidden({ module, manage, serverDisabled, premium, blocked }: { module?: string; manage?: boolean; serverDisabled?: boolean; premium?: boolean; blocked?: boolean }) {
+  if (blocked) return (
+    <div role="alert" className="mx-auto max-w-md py-16 text-center">
+      <p className="text-5xl font-bold text-danger">⛔</p>
+      <h1 className="mt-2 text-lg font-semibold">Server gesperrt</h1>
+      <p className="mt-1 text-sm text-muted">Dieser Discord-Server ist vom Betreiber des Bots gesperrt. Wähle oben einen anderen Server.</p>
+    </div>
+  );
   if (premium) return (
     <div role="alert" className="mx-auto max-w-md py-16 text-center">
       <p className="text-5xl font-bold text-warning">⭐</p>

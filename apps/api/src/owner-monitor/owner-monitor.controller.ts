@@ -14,6 +14,7 @@ import { OwnerModerationService } from './owner-moderation.service';
 import { OwnerToolsService } from './owner-tools.service';
 import { OwnerAlertsService } from './owner-alerts.service';
 import { OwnerPremiumService } from './owner-premium.service';
+import { OwnerControlService } from './owner-control.service';
 import { PREMIUM_TIERS } from '@enrp/shared';
 
 const sf = z.string().regex(/^\d{15,25}$/);
@@ -65,6 +66,10 @@ const premiumBulkBody = z.object({ guildIds: z.array(sf).min(1, 'Mindestens eine
 const premiumModulesBody = z.object({ locked: z.record(z.string().max(40), tier) });
 const premiumCodesBody = z.object({ tier, days, count: z.number().int().min(1).max(50).default(1), note });
 const bannerBody = z.object({ text: z.string().trim().min(1, 'Text fehlt.').max(300, 'Höchstens 300 Zeichen.'), level: z.enum(['info', 'warning', 'danger']), until: z.string().datetime().nullable() });
+const premiumSettingsBody = z.object({ trial: z.object({ days: z.number().int().min(0).max(90), tier }), remind: z.boolean() });
+const maintenanceBody = z.object({ on: z.boolean(), message: z.string().trim().max(300).default('') });
+const blockBody = z.object({ kind: z.enum(['guild', 'user']), id: sf, reason: z.string().trim().max(300).nullable().optional(), name: z.string().trim().max(100).nullable().optional() });
+const blockKind = z.enum(['guild', 'user']);
 const redeemBody = z.object({ code: z.string().trim().min(8, 'Code zu kurz.').max(40) });
 const logsQ = z.object({ after: z.coerce.number().int().min(0).optional(), source: z.enum(['api', 'bot']).optional(), level: z.enum(['error', 'warn']).optional(), limit: z.coerce.number().int().min(1).max(2000).default(500) });
 
@@ -72,7 +77,7 @@ const logsQ = z.object({ after: z.coerce.number().int().min(0).optional(), sourc
 @ApiTags('owner')
 @Controller('owner')
 export class OwnerMonitorController {
-  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService, private readonly mod: OwnerModerationService, private readonly tools: OwnerToolsService, private readonly alerts: OwnerAlertsService, private readonly premium: OwnerPremiumService) {}
+  constructor(private readonly s: OwnerMonitorService, private readonly live: OwnerLiveService, private readonly prisma: PrismaService, private readonly mod: OwnerModerationService, private readonly tools: OwnerToolsService, private readonly alerts: OwnerAlertsService, private readonly premium: OwnerPremiumService, private readonly control: OwnerControlService) {}
   private owner(a: Actor) { return this.s.assertOwner(a.userId); }
 
   /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
@@ -235,6 +240,27 @@ export class OwnerMonitorController {
   @Delete('premium/codes/:id') @HttpCode(204) @RequirePermission('dashboard.view')
   async premiumDeleteCode(@CurrentActor() a: Actor, @Param('id', zodBody(z.string().uuid())) id: string) { await this.owner(a); await this.premium.deleteCode(id); }
 
+  /** Testphase und Ablauf-Erinnerungen. */
+  @Put('premium/settings') @RequirePermission('dashboard.view')
+  async premiumSettings(@CurrentActor() a: Actor, @Body(zodBody(premiumSettingsBody)) b: z.infer<typeof premiumSettingsBody>) { await this.owner(a); return this.premium.setSettings(b); }
+
+  /** Erinnerungen jetzt prüfen und senden (sonst stündlich). */
+  @Post('premium/remind') @HttpCode(200) @RequirePermission('dashboard.view')
+  async premiumRemind(@CurrentActor() a: Actor) { await this.owner(a); return { sent: await this.premium.remindTick() }; }
+
+  // ───────── Sperren & Wartung ─────────
+  @Get('control') @RequirePermission('dashboard.view')
+  async controlState(@CurrentActor() a: Actor) { await this.owner(a); return this.control.get(); }
+
+  @Put('control/maintenance') @RequirePermission('dashboard.view')
+  async maintenance(@CurrentActor() a: Actor, @Body(zodBody(maintenanceBody)) b: z.infer<typeof maintenanceBody>) { await this.owner(a); return this.control.setMaintenance(b.on, b.message); }
+
+  @Post('control/blocks') @HttpCode(201) @RequirePermission('dashboard.view')
+  async block(@CurrentActor() a: Actor, @Body(zodBody(blockBody)) b: z.infer<typeof blockBody>) { await this.owner(a); return this.control.block(b.kind, b.id, b.reason ?? null, b.name ?? null); }
+
+  @Delete('control/blocks/:kind/:id') @RequirePermission('dashboard.view')
+  async unblock(@CurrentActor() a: Actor, @Param('kind', zodBody(blockKind)) kind: 'guild' | 'user', @Param('id', zodBody(sf)) id: string) { await this.owner(a); return this.control.unblock(kind, id); }
+
   /** Mitteilung oben in allen Dashboards (z. B. Wartung). */
   @Put('banner') @RequirePermission('dashboard.view')
   async setBanner(@CurrentActor() a: Actor, @Body(zodBody(bannerBody)) b: z.infer<typeof bannerBody>) { await this.owner(a); return this.premium.setBanner(b); }
@@ -263,7 +289,9 @@ const botLogsBody = z.object({ lines: z.array(z.object({ at: z.string().datetime
 @ApiTags('bot')
 @Controller('bot/owner')
 export class OwnerBotController {
-  constructor(private readonly live: OwnerLiveService, private readonly alerts: OwnerAlertsService) {}
+  constructor(private readonly live: OwnerLiveService, private readonly alerts: OwnerAlertsService, private readonly control: OwnerControlService) {}
+  /** Sperren & Wartung (fragt der Bot alle 30 s ab). */
+  @BotService() @Get('state') state() { return this.control.botState(); }
   @BotService() @Put('feed') @HttpCode(204) async feed(@Body(zodBody(feedBody)) b: z.infer<typeof feedBody>) { this.live.addMessages(b.messages); await this.alerts.check(b.messages).catch(() => undefined); }
   @BotService() @Put('status') @HttpCode(204) status(@Body(zodBody(statusBody)) b: z.infer<typeof statusBody>) { this.live.setStatus(b); }
   /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
@@ -276,6 +304,8 @@ export class OwnerBotController {
 export class PremiumController {
   constructor(private readonly premium: OwnerPremiumService) {}
   @Get('status') @RequirePermission('dashboard.view') status() { return this.premium.status(); }
+  @Post('trial') @HttpCode(200) @RequirePermission('modules.manage') @Throttle({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 5, ttl: 60_000 } })
+  trial(@CurrentActor() a: Actor) { return this.premium.startTrial(a); }
   @Get('banner') async banner() { return { banner: await this.premium.banner() }; }
   @Post('redeem') @HttpCode(200) @RequirePermission('modules.manage') @Throttle({ default: { limit: process.env.NODE_ENV === 'test' ? 10_000 : 10, ttl: 60_000 } })
   redeem(@CurrentActor() a: Actor, @Body(zodBody(redeemBody)) b: z.infer<typeof redeemBody>) { return this.premium.redeem(a, b.code); }

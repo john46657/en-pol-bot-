@@ -44,6 +44,7 @@ const OwnerStats = lazy(() => import('./pages/owner/Stats').then((m) => ({ defau
 const OwnerConsole = lazy(() => import('./pages/owner/Console').then((m) => ({ default: m.OwnerConsole })));
 const OwnerAlerts = lazy(() => import('./pages/owner/Alerts').then((m) => ({ default: m.OwnerAlerts })));
 const OwnerSend = lazy(() => import('./pages/owner/Send').then((m) => ({ default: m.OwnerSend })));
+const OwnerControl = lazy(() => import('./pages/owner/Control').then((m) => ({ default: m.OwnerControl })));
 const OwnerPremium = lazy(() => import('./pages/owner/Premium').then((m) => ({ default: m.OwnerPremium })));
 const OwnerStructure = lazy(() => import('./pages/owner/Structure').then((m) => ({ default: m.OwnerStructure })));
 const Logging = lazy(() => import('./pages/admin/Logging').then((m) => ({ default: m.Logging })));
@@ -167,6 +168,7 @@ function loginNext(here: string) {
 function GuardForbidden({ need }: { need: (string | undefined)[] }) {
   const { user, can } = useAuth();
   const off = new Set(user?.modulesOff ?? []);
+  if (user?.serverBlocked) return <Forbidden blocked />;
   const missing = need.filter((p): p is string => !!p && !can(p));
   const modules = missing.flatMap((p) => p.split('|').map(moduleOfPermission));
   if (modules.length && user?.serverDisabled && modules.every((m) => m !== 'core')) return <Forbidden serverDisabled manage={!!user.globalAdmin} />;
@@ -219,6 +221,7 @@ export function App() {
           <Route path="send" element={<OwnerSend />} />
           <Route path="structure" element={<OwnerStructure />} />
           <Route path="premium" element={<OwnerPremium />} />
+          <Route path="control" element={<OwnerControl />} />
         </Route>
         <Route element={<Guard><AppShell /></Guard>}>
           {/* Polizei-MDT und CAD-Leitstelle: Bereiche im gemeinsamen Rahmen, Unterseiten als Reiter */}

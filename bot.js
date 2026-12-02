@@ -81671,6 +81671,13 @@ var qualityConfigSchema = external_exports.object({
   staleIncidentHours: external_exports.number().int().min(0).max(24 * 30).default(6)
 });
 var LOCKABLE_MODULES = MODULES.filter((m) => !m.system);
+function ownerGateMessage(s, userId, guildId) {
+  if (!s || s.ownerId && userId === s.ownerId) return null;
+  if (s.blockedUsers.includes(userId)) return "\u26D4 Du bist f\xFCr diesen Bot gesperrt.";
+  if (guildId && s.blockedGuilds.includes(guildId)) return "\u26D4 Dieser Server ist f\xFCr diesen Bot gesperrt.";
+  if (s.maintenance.on) return `\u{1F6E0}\uFE0F ${s.maintenance.message || "Der Bot wird gerade gewartet. Bitte versuche es sp\xE4ter noch einmal."}`;
+  return null;
+}
 
 // apps/bot/src/staff-lists.ts
 function createStaffLists(client2, api2, log = console.log) {
@@ -87232,7 +87239,7 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
         { name: "Dienstplanung & Verwaltung", value: "`/schichtplan anzeigen|meine|uebersicht|anmelden|abmelden|melden` `/termine liste|anmelden|absagen` `/antrag befoerderung|versetzung|status|antworten|zurueckziehen` `/dokument` `/benachrichtigungen dm:`" },
         { name: "Leitung & Team", value: "`/lage` `/vorgang` `/ausbildung` `/verwarnen` `/funkfreigabe` `/teamliste` `/dienstpanel` `/teamchance` `/roblox`" },
         { name: "Ausbildung & Pr\xFCfungen", value: "`/pruefung liste` `/pruefung ergebnisse` `/pruefung ausbildungen` \xB7 Ausbilder: `/pruefung verwalten` `/pruefung bewerten`" },
-        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium` (Stand, `code:` einl\xF6sen)" },
+        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium` (Stand, `code:` einl\xF6sen, `testphase:`)" },
         { name: "Support-Tickets", value: "`/support` \xF6ffnet ein Ticket (Team: `/support mitglied:@\u2026` f\xFCr jemand anderen). Team im Ticket-Kanal: `/ticket` (claim, unclaim, schliessen, anfrage, weiterleiten, hinzufuegen, entfernen, umbenennen, erinnern, notiz, automatik, oeffnen). Ticket-Panels, Kategorien, Fragen und Buttons werden im Dashboard eingerichtet und von dort in Discord gesendet." },
         { name: "F\xFCr alle", value: "Bewerbung \xFCber das Bewerbungs-Panel (auch ohne Verkn\xFCpfung; Fragen per Direktnachricht) \xB7 SEK/Flugstaffel/Ausbilder \xFCber das Qualifikations-Panel \xB7 `/remind-me` (Erinnerung, z. B. `in: 30m`) \xB7 `/erinnerungen`" },
         { name: "Hinweis", value: "Alle Befehle laufen mit **deinen** Rechten im System. Antworten sind nur f\xFCr dich sichtbar." }
@@ -87355,10 +87362,17 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
   {
     name: "premium",
     description: "Premium-Stand dieses Servers anzeigen oder einen Premium-Code einl\xF6sen",
-    options: [{ name: "code", description: "Premium-Code einl\xF6sen (z. B. PREM-ABCD-EFGH-JKLM) \u2013 braucht \u201EModule verwalten\u201C", type: "string", maxLength: 40 }],
+    options: [
+      { name: "code", description: "Premium-Code einl\xF6sen (z. B. PREM-ABCD-EFGH-JKLM) \u2013 braucht \u201EModule verwalten\u201C", type: "string", maxLength: 40 },
+      { name: "testphase", description: "Kostenlose Testphase starten (einmal je Server, braucht \u201EModule verwalten\u201C)", type: "boolean" }
+    ],
     async run(c) {
       try {
         const code = str4(c, "code");
+        if (c.opts.testphase === true) {
+          const r = await c.api.asUser(c.discordId, "POST", "/premium/trial");
+          return { ephemeral: true, embeds: [{ title: "\u2B50 Testphase gestartet", color: COLORS.success, description: `Dieser Server hat jetzt **${plain(r.tierLabel)}** zum Testen \u2013 bis ${r.state.expiresAt ? new Date(r.state.expiresAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" }) : "\u2014"}.` }] };
+        }
         if (code) {
           const r = await c.api.asUser(c.discordId, "POST", "/premium/redeem", { code });
           return { ephemeral: true, embeds: [{ title: "\u2B50 Premium freigeschaltet", color: COLORS.success, description: `Dieser Server hat jetzt **${plain(r.tierLabel)}** \u2013 ${r.state.expiresAt ? `bis ${new Date(r.state.expiresAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" })}` : "unbegrenzt"}.` }] };
@@ -87371,7 +87385,7 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
           color: s.state.active ? COLORS.success : COLORS.info,
           description: s.state.active ? until ? `L\xE4uft bis ${until} (noch ${s.state.daysLeft} ${s.state.daysLeft === 1 ? "Tag" : "Tage"}).` : "Unbegrenzt." : s.state.expired ? `Premium ist am ${until} abgelaufen.` : "Dieser Server hat kein Premium.",
           fields: premium.length ? [{ name: "Premium-Module", value: clip(premium.map(([k, m]) => `${s.locked.includes(k) ? "\u{1F512}" : "\u2705"} ${plain(m.name)} (${plain(m.tierLabel)})`).join("\n"), 1024) }] : [{ name: "Module", value: "Alle Module sind ohne Premium nutzbar." }],
-          footer: "Code einl\xF6sen: /premium code:\u2026"
+          footer: s.trial?.available ? `Kostenlos testen: /premium testphase:True (${s.trial.days} Tage ${s.trial.tierLabel}) \xB7 Code: /premium code:\u2026` : "Code einl\xF6sen: /premium code:\u2026"
         }] };
       } catch (e) {
         return mapError(e);
@@ -87793,6 +87807,47 @@ function startOwnerReporter(api2, status3, log = console.log, timers = { flushMs
     }
   };
 }
+
+// apps/bot/src/owner-gate.ts
+var OwnerGate = class {
+  constructor(api2, client2) {
+    this.api = api2;
+    this.client = client2;
+  }
+  api;
+  client;
+  state = null;
+  async refresh() {
+    const s = await this.api.service("GET", "/bot/owner/state").catch(() => null);
+    if (!s) return;
+    this.state = s;
+    await this.leaveBlocked();
+  }
+  /** Gesperrte Server verlassen (auch direkt nach einer Einladung). */
+  async leaveBlocked() {
+    const c = this.client();
+    if (!c || !this.state?.blockedGuilds.length) return [];
+    const left = [];
+    for (const g of [...c.guilds.cache.values()]) {
+      if (!this.state.blockedGuilds.includes(g.id)) continue;
+      await g.leave().then(() => {
+        left.push(g.id);
+        console.log(`left blocked server ${g.name}`);
+      }).catch((e) => console.error(`could not leave blocked server ${g.name}: ${e instanceof Error ? e.message : e}`));
+    }
+    return left;
+  }
+  /** Hinweis statt Ausführung oder `null`. */
+  message(userId, guildId) {
+    return ownerGateMessage(this.state, userId, guildId);
+  }
+  start() {
+    void this.refresh();
+    const t2 = setInterval(() => void this.refresh(), 3e4);
+    t2.unref();
+    return () => clearInterval(t2);
+  }
+};
 
 // apps/bot/src/roblox.ts
 async function robloxLookup(username, doFetch = fetch) {
@@ -88822,6 +88877,8 @@ var botProfile = {
 };
 var currentPresence = null;
 var ownerFeed = null;
+var ownerGate = new OwnerGate(api, () => client.isReady() ? client : null);
+var stopGate = null;
 var DENIED = errorReply("Die Rechtepr\xFCfung ist fehlgeschlagen \u2013 Aktion aus Sicherheitsgr\xFCnden abgelehnt. Bitte erneut versuchen.");
 var INTERACTION_MODULES = { duty: "shift_logs", shift: "shift_logs", leave: "personnel", trn: "personnel", exam: "personnel", quali: "applications", support: "support", tk: "support", cad: "cad", rwreq: "communication", drep: "reports" };
 async function preflight(guildId, userId, key4, module2) {
@@ -89090,6 +89147,12 @@ function wire(c) {
   c.on("error", (e) => console.error("discord client error:", e.message));
   c.on("shardError", (e, id3) => console.error(`discord shard ${id3} error:`, e.message));
   c.on("interactionCreate", (i) => {
+    const gate = ownerGate.message(i.user.id, i.guildId ?? null);
+    if (gate) {
+      if (i.isAutocomplete()) void i.respond([]).catch(() => void 0);
+      else if (i.isRepliable()) void i.reply({ content: gate, flags: import_discord9.MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => void 0);
+      return;
+    }
     const task = guildScope.run(i.guildId ?? null, () => rolesScope.run(rolesOf(i.member), () => i.isChatInputCommand() ? handleCommand(i) : i.isAutocomplete() ? handleAutocomplete(i) : i.isButton() || i.isModalSubmit() || i.isAnySelectMenu() ? handleComponent(i) : void 0));
     void task?.catch((e) => console.error("interaction failed:", e instanceof Error ? e.message : e));
   });
@@ -89120,7 +89183,7 @@ function wire(c) {
       void tickets.onMessage(m);
       return;
     }
-    if (m.author.bot) return;
+    if (m.author.bot || ownerGate.state?.blockedUsers.includes(m.author.id)) return;
     void handleDirectMessage({ userId: m.author.id, userName: m.author.username, content: m.content, api, sendDm: (u, msg) => platform.sendDm(u, msg), robloxLookup: (n) => robloxLookup(n), robloxCheck: (n) => robloxCheck(n) }).catch((e) => console.error("direct message handling failed:", e instanceof Error ? e.message : e));
   });
 }
@@ -89204,8 +89267,14 @@ function wireReady(client0) {
     for (const [id3, name] of all) await register(id3, name);
     c.on("guildCreate", (g) => {
       console.log(`added to server ${g.name}`);
+      if (ownerGate.state?.blockedGuilds.includes(g.id)) {
+        void ownerGate.leaveBlocked();
+        return;
+      }
       void register(g.id, g.name);
     });
+    stopGate?.();
+    stopGate = ownerGate.start();
     const presence = startPresenceReporter(() => client, api, { members: intents.members, presences: intents.presences });
     ownerFeed?.stop();
     ownerFeed = startOwnerReporter(api, () => ({

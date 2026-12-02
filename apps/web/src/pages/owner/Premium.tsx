@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Gem, KeyRound, Lock, Megaphone, Plus, Save, Trash2 } from 'lucide-react';
+import { BellRing, Check, Copy, Gem, KeyRound, Lock, Megaphone, Plus, Save, Trash2 } from 'lucide-react';
 import { PREMIUM_TIER_LABEL, premiumDaysLabel, type PremiumTier } from '@enrp/shared';
 import { api } from '../../lib/api';
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, SkeletonRows, confirmDialog } from '../../components/ui';
@@ -8,13 +8,13 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, Select, SkeletonRow
 interface State { active: boolean; tier: PremiumTier | null; expiresAt: string | null; daysLeft: number | null; expired: boolean }
 interface ServerRow { guildId: string; name: string; status: string; registered: boolean; members: number; modulesOff: string[]; grant: { tier: PremiumTier; since: string; expiresAt: string | null; note: string | null; source: string } | null; state: State; soon: boolean; locked: string[] }
 interface Code { id: string; hint: string; tier: PremiumTier; days: number | null; note: string | null; createdAt: string; usedAt: string | null; usedByName: string | null }
-interface History { at: string; guildId: string; name: string; action: 'grant' | 'extend' | 'revoke' | 'redeem'; tier: PremiumTier | null; expiresAt: string | null; note: string | null }
-interface Overview { servers: ServerRow[]; locked: Record<string, PremiumTier>; modules: { key: string; name: string; description: string }[]; codes: Code[]; history: History[]; summary: { active: number; soon: number; expired: number; openCodes: number } }
+interface History { at: string; guildId: string; name: string; action: 'grant' | 'extend' | 'revoke' | 'redeem' | 'trial'; tier: PremiumTier | null; expiresAt: string | null; note: string | null }
+interface Overview { servers: ServerRow[]; locked: Record<string, PremiumTier>; trial: { days: number; tier: PremiumTier }; remind: boolean; trialsUsed: number; modules: { key: string; name: string; description: string }[]; codes: Code[]; history: History[]; summary: { active: number; soon: number; expired: number; openCodes: number } }
 interface Banner { text: string; level: 'info' | 'warning' | 'danger'; until: string | null }
 
 const KEY = ['owner', 'premium'];
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'unbegrenzt');
-const ACTION: Record<History['action'], string> = { grant: 'vergeben', extend: 'verlängert', revoke: 'entzogen', redeem: 'Code eingelöst' };
+const ACTION: Record<History['action'], string> = { grant: 'vergeben', extend: 'verlängert', revoke: 'entzogen', redeem: 'Code eingelöst', trial: 'Testphase gestartet' };
 const DAY_CHOICES = [7, 14, 30, 90, 180, 365];
 
 /** Owner-Bereich → Premium: Premium je Server, Modul-Sperren, Codes, Verlauf, Mitteilung an alle Dashboards. */
@@ -37,7 +37,10 @@ export function OwnerPremium() {
         <Codes data={d} />
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
+        <TrialCard data={d} />
         <BannerCard />
+      </div>
+      <div>
         <Card title="Verlauf">
           {!d.history.length ? <EmptyState text="Noch nichts passiert." /> : (
             <ol className="max-h-96 divide-y divide-line overflow-y-auto text-sm">
@@ -242,6 +245,35 @@ function BannerCard() {
       </form>
       {q.data?.banner ? <p className="mt-2 text-sm text-success">Wird gerade angezeigt.</p> : <p className="mt-2 text-sm text-muted">Gerade keine Mitteilung aktiv.</p>}
       {(save.error || clear.error) && <ErrorState error={save.error ?? clear.error} />}
+    </Card>
+  );
+}
+
+function TrialCard({ data }: { data: Overview }) {
+  const qc = useQueryClient();
+  const [days, setDays] = useState(data.trial.days);
+  const [tier, setTier] = useState<PremiumTier>(data.trial.tier);
+  const [remind, setRemind] = useState(data.remind);
+  useEffect(() => { setDays(data.trial.days); setTier(data.trial.tier); setRemind(data.remind); }, [data.trial, data.remind]);
+  const save = useMutation({ mutationFn: () => api('/owner/premium/settings', { method: 'PUT', body: { trial: { days, tier }, remind } }), onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }) });
+  const check = useMutation({ mutationFn: () => api<{ sent: string[] }>('/owner/premium/remind', { method: 'POST' }) });
+  const dirty = days !== data.trial.days || tier !== data.trial.tier || remind !== data.remind;
+  return (
+    <Card title={<span className="inline-flex items-center gap-2"><BellRing size={16} aria-hidden />Testphase & Erinnerungen</span>}>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <p className="text-sm text-muted">Server-Admins können eine kostenlose Testphase <strong>einmal je Server</strong> selbst starten (Server & Module oder <code>/premium testphase:True</code>). 0 Tage = keine Testphase. Bisher genutzt: {data.trialsUsed}.</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs">Dauer (Tage)<Input type="number" min={0} max={90} value={days} onChange={(e) => setDays(Math.max(0, Math.min(90, Number(e.target.value) || 0)))} className="mt-1 w-24" /></label>
+          <label className="text-xs">Stufe<Select value={tier} onChange={(e) => setTier(e.target.value as PremiumTier)} className="mt-1 w-auto"><option value="premium">Premium</option><option value="premium_plus">Premium+</option></Select></label>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />Direktnachricht an mich, wenn Premium in 7 Tagen bzw. 1 Tag abläuft und wenn es abgelaufen ist (stündlich geprüft, je Stufe einmal)</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={!dirty || save.isPending}><Save size={14} aria-hidden className="mr-1 inline" />Speichern</Button>
+          <Button type="button" variant="secondary" disabled={check.isPending || !data.remind} onClick={() => check.mutate()}>Jetzt prüfen</Button>
+          {check.data && <span className="text-sm text-muted">{check.data.sent.length ? `${check.data.sent.length} Erinnerung(en) gesendet.` : 'Nichts fällig.'}</span>}
+        </div>
+      </form>
+      {(save.error || check.error) && <ErrorState error={save.error ?? check.error} />}
     </Card>
   );
 }

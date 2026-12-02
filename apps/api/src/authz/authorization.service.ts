@@ -6,8 +6,9 @@ import { PermissionService } from './permission.service';
 import { AppError } from '../common/errors';
 import { currentGuild, recordSpace } from '../common/guild-context';
 import { premiumLockedFor } from '../owner-monitor/premium-store';
+import { isDiscordUserBlocked, isGuildBlocked } from '../owner-monitor/control-store';
 
-export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
+export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'BLOCKED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
 export type Decision = { allowed: true } | { allowed: false; reason: DenyReason; message: string };
 
 /** Zugriffskontext auf einen konkreten Datensatz bzw. eine serverübergreifende Aktion. */
@@ -20,6 +21,7 @@ export interface ServerRow { id: string; guildId: string; name: string; status: 
 const MESSAGES: Record<DenyReason, string> = {
   UNKNOWN_SERVER: 'Dieser Discord-Server ist nicht registriert.',
   SERVER_DISABLED: 'Dieser Server ist deaktiviert.',
+  BLOCKED: 'Gesperrt vom Betreiber des Bots.',
   NOT_MEMBER: 'Du bist auf diesem Discord-Server kein (bestätigtes) Mitglied.',
   MODULE_DISABLED: 'Dieses Modul ist auf diesem Server deaktiviert.',
   PERMISSION: 'Dafür fehlt dir die Berechtigung.',
@@ -40,6 +42,7 @@ export class AuthorizationService {
   private servers = new Map<string, { at: number; row: ServerRow | null }>();
   private modules = new Map<string, { at: number; disabled: Set<string> }>();
   private deniedLog = new Map<string, number>();
+  private discordIds = new Map<string, { at: number; id: string | null }>();
   constructor(private readonly prisma: PrismaService, private readonly perms: PermissionService, private readonly audit: AuditService) {}
 
   /** Nach Änderungen an Servern/Modulen (diese Instanz sofort, andere spätestens nach 5 s). */
@@ -68,6 +71,17 @@ export class AuthorizationService {
     return disabled;
   }
 
+  /** Vom Bot-Owner gesperrte Discord-ID? (Verknüpfung 60 s zwischengespeichert) */
+  private async userBlocked(userId: string): Promise<boolean> {
+    let c = this.discordIds.get(userId);
+    if (!c || Date.now() - c.at > 60_000) {
+      const link = await this.prisma.discordLink.findUnique({ where: { userId }, select: { discordId: true } });
+      c = { at: Date.now(), id: link?.discordId ?? null };
+      this.discordIds.set(userId, c);
+    }
+    return !!c.id && (await isDiscordUserBlocked(this.prisma, c.id));
+  }
+
   async isMember(userId: string, serverId: string): Promise<boolean> {
     return !!(await this.prisma.serverMembership.findFirst({ where: { serverId, userId, status: 'MEMBER' }, select: { id: true } }));
   }
@@ -76,6 +90,8 @@ export class AuthorizationService {
   private async gate(userId: string, guildId: string, permission: string, owner?: boolean): Promise<Decision> {
     const server = await this.server(guildId);
     if (!server) return deny('UNKNOWN_SERVER');
+    // vom Bot-Owner gesperrter Server: gar nichts mehr (auch nicht das Grundsystem)
+    if (await isGuildBlocked(this.prisma, guildId)) return deny('BLOCKED', 'Dieser Server ist vom Betreiber des Bots gesperrt.');
     const module = moduleOfPermission(permission);
     if ((server.archivedAt || server.status === 'DISABLED') && module !== 'core') return deny('SERVER_DISABLED');
     if (!(owner ?? (await this.perms.isOwner(userId))) && !(await this.isMember(userId, server.id))) return deny('NOT_MEMBER');
@@ -88,6 +104,7 @@ export class AuthorizationService {
    * `null` = „Alle Server“: dann gelten nur serverübergreifende, manuell vergebene Rollen und keine Modulprüfung.
    */
   async authorize(userId: string, guildId: string | null, permission: string, resource: ResourceContext = {}): Promise<Decision> {
+    if (await this.userBlocked(userId)) return deny('BLOCKED', 'Dein Konto ist vom Betreiber des Bots gesperrt.');
     if (guildId) {
       const g = await this.gate(userId, guildId, permission);
       if (!g.allowed) return g;
