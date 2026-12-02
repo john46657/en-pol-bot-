@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { requirePremium } from '../premium-state';
 import { BotApiError } from '../api';
 import { guard } from '../access';
 import type { BackupMeta, DbBackupRef, RestorePlan } from '../bot-backup';
@@ -129,6 +130,7 @@ export const BACKUP_COMMANDS: CommandDef[] = [{
     const sub = String(c.opts._sub ?? 'status');
     const denied = await guard(c, `backup ${sub}`); if (denied) return denied;
     if (!c.runtime || !c.guildId) return errorReply('Sicherungen sind gerade nicht verfügbar.');
+    const prem = await requirePremium(c.api, c.guildId, 'server_backup'); if (prem) return prem;
     try {
       if (sub === 'erstellen') return await create(c);
       if (sub === 'wiederherstellen') return await chooser(c);
@@ -148,6 +150,7 @@ export const BACKUP_INTERACTION: InteractionDef = {
   async run(c): Promise<Reply> {
     const [action, token] = c.args;
     const denied = await guard(c, `bak:${action ?? ''}`); if (denied) return denied;
+    const prem = await requirePremium(c.api, c.guildId, 'server_backup'); if (prem) return prem;
     if (!c.runtime || !c.guildId) return errorReply('Sicherungen sind gerade nicht verfügbar.');
     const rt = c.runtime;
     try {

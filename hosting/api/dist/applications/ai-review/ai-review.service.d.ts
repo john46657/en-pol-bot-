@@ -6,6 +6,7 @@ import { ApplicationsService } from '../applications.service';
 import { NotifyService } from '../../notifications/notify.service';
 import { DiscordService } from '../../discord/discord.service';
 import { type SubmittedApplication } from '../../common/application-events';
+import { AuthorizationService } from '../../authz/authorization.service';
 export type AiReviewKind = 'POLICE' | 'QUALIFICATION';
 /** Ziel der Discord-Meldung einer automatischen Analyse (Kanal der Bewerbung) */
 interface AutoTarget {
@@ -28,6 +29,7 @@ export declare class AiReviewService implements OnModuleInit, OnModuleDestroy {
     private readonly apps;
     private readonly notify;
     private readonly discord;
+    private readonly authz;
     private readonly log;
     /** Bewerbungen, für die dieser Prozess gerade eine Analyse prüft oder ausführt (`KIND:id`) */
     private readonly busy;
@@ -38,7 +40,7 @@ export declare class AiReviewService implements OnModuleInit, OnModuleDestroy {
     private pumping;
     private retryTimer;
     private offEvents;
-    constructor(prisma: PrismaService, audit: AuditService, apps: ApplicationsService, notify: NotifyService, discord: DiscordService);
+    constructor(prisma: PrismaService, audit: AuditService, apps: ApplicationsService, notify: NotifyService, discord: DiscordService, authz: AuthorizationService);
     onModuleDestroy(): void;
     /** Nach einem Neustart: abgebrochene Analysen als fehlgeschlagen markieren – nie automatisch erneut an die KI senden. */
     onModuleInit(): Promise<void>;
@@ -62,6 +64,7 @@ export declare class AiReviewService implements OnModuleInit, OnModuleDestroy {
     }>;
     /** Status für das Dashboard (ohne Schlüssel – nur ob einer hinterlegt ist). */
     status(guildId: string | null): Promise<{
+        premiumRequired: boolean;
         configured: boolean;
         enabled: boolean;
         auto: boolean;
@@ -87,6 +90,8 @@ export declare class AiReviewService implements OnModuleInit, OnModuleDestroy {
     private view;
     /** Eine Analyse gilt als „hängend“, wenn sie länger läuft, als Zeitlimit × Versuche erlauben (z. B. anderer Prozess abgestürzt). */
     private hung;
+    /** Premium-Extra „KI-Bewerbungsprüfung“ fehlt diesem Server? → Hinweistext. */
+    private premiumReason;
     private unavailable;
     /** Gespeicherter Stand – löst nie eine Analyse aus. */
     state(kind: AiReviewKind, id: string): Promise<AiReviewState & {

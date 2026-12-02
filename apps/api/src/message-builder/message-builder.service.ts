@@ -8,6 +8,7 @@ import { PermissionService } from '../authz/permission.service';
 import { DiscordService } from '../discord/discord.service';
 import { AppError } from '../common/errors';
 import { currentGuild, runInGuild } from '../common/guild-context';
+import { AuthorizationService } from '../authz/authorization.service';
 
 export const sf = z.string().regex(/^\d{15,25}$/, 'Discord-ID (15–25 Ziffern)');
 export const docKind = z.enum(['DRAFT', 'TEMPLATE']);
@@ -48,7 +49,7 @@ export interface MbThread { id: string; name: string; parentId: string }
 /** Discord Message Builder: Entwürfe, Vorlagen, Kategorien und erlaubte Kanäle. Versand: MessageBuilderSendService. */
 @Injectable()
 export class MessageBuilderService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly perms: PermissionService, private readonly discord: DiscordService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly perms: PermissionService, private readonly discord: DiscordService, private readonly authz: AuthorizationService) {}
 
   // ───────────── Rechte je Art ─────────────
 
@@ -93,6 +94,13 @@ export class MessageBuilderService {
     const users = await this.names(rows.map((r) => r.updatedById ?? r.createdById));
     return rows.map((r) => ({ ...this.view(r, false), updatedByName: users.get(r.updatedById ?? r.createdById ?? '') ?? null }));
   }
+  /** Premium-Grenze für Vorlagen (Beispielvorlagen zählen mit, werden aber immer ergänzt). `adding` = neue Vorlagen. */
+  private async premiumTemplateLimit(adding: number) {
+    const guildId = requireGuild();
+    const n = await this.prisma.messageBuilderDocument.count({ where: { guildId, kind: 'TEMPLATE', archivedAt: null } });
+    await this.authz.assertPremiumLimit(guildId, 'mbTemplates', n + adding - 1);
+  }
+
   async get(actor: Actor, id: string) {
     const d = await this.load(id);
     await this.assertDoc(actor, d, 'read');
@@ -100,6 +108,7 @@ export class MessageBuilderService {
   }
   async create(actor: Actor, b: z.infer<typeof createDocSchema>, sourceTemplateId: string | null = null) {
     await this.assertDoc(actor, { kind: b.kind, createdById: actor.userId }, 'create');
+    if (b.kind === 'TEMPLATE') await this.premiumTemplateLimit(1);
     if (b.categoryId) await this.assertCategory(b.categoryId);
     const data = b.data ?? mbDocumentDataSchema.parse({ messages: [{ id: 'm1' }] });
     const d = await this.prisma.$transaction(async (tx) => {
@@ -209,6 +218,7 @@ export class MessageBuilderService {
     const guildId = requireGuild();
     await this.perms.assert(actor.userId!, 'messagebuilder.templates_create');
     const mayCreateCats = await this.perms.has(actor.userId!, 'messagebuilder.templates_edit');
+    await this.premiumTemplateLimit(b.templates.length);
     const cats = await this.categoryIdsFor(b.templates.map((t) => t.category), mayCreateCats);
     const names = new Set((await this.prisma.messageBuilderDocument.findMany({ where: { guildId, kind: 'TEMPLATE', archivedAt: null }, select: { name: true } })).map((d) => d.name));
     const created: { id: string; name: string }[] = [];

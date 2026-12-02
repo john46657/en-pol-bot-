@@ -20,6 +20,7 @@ const permission_service_1 = require("../authz/permission.service");
 const discord_service_1 = require("../discord/discord.service");
 const errors_1 = require("../common/errors");
 const guild_context_1 = require("../common/guild-context");
+const authorization_service_1 = require("../authz/authorization.service");
 exports.sf = zod_1.z.string().regex(/^\d{15,25}$/, 'Discord-ID (15–25 Ziffern)');
 exports.docKind = zod_1.z.enum(['DRAFT', 'TEMPLATE']);
 exports.createDocSchema = zod_1.z.object({
@@ -55,11 +56,13 @@ let MessageBuilderService = class MessageBuilderService {
     audit;
     perms;
     discord;
-    constructor(prisma, audit, perms, discord) {
+    authz;
+    constructor(prisma, audit, perms, discord, authz) {
         this.prisma = prisma;
         this.audit = audit;
         this.perms = perms;
         this.discord = discord;
+        this.authz = authz;
     }
     // ───────────── Rechte je Art ─────────────
     /** Entwürfe gehören der Person, die sie angelegt hat; Vorlagen sind gemeinsam und brauchen eigene Rechte. */
@@ -104,6 +107,12 @@ let MessageBuilderService = class MessageBuilderService {
         const users = await this.names(rows.map((r) => r.updatedById ?? r.createdById));
         return rows.map((r) => ({ ...this.view(r, false), updatedByName: users.get(r.updatedById ?? r.createdById ?? '') ?? null }));
     }
+    /** Premium-Grenze für Vorlagen (Beispielvorlagen zählen mit, werden aber immer ergänzt). `adding` = neue Vorlagen. */
+    async premiumTemplateLimit(adding) {
+        const guildId = requireGuild();
+        const n = await this.prisma.messageBuilderDocument.count({ where: { guildId, kind: 'TEMPLATE', archivedAt: null } });
+        await this.authz.assertPremiumLimit(guildId, 'mbTemplates', n + adding - 1);
+    }
     async get(actor, id) {
         const d = await this.load(id);
         await this.assertDoc(actor, d, 'read');
@@ -111,6 +120,8 @@ let MessageBuilderService = class MessageBuilderService {
     }
     async create(actor, b, sourceTemplateId = null) {
         await this.assertDoc(actor, { kind: b.kind, createdById: actor.userId }, 'create');
+        if (b.kind === 'TEMPLATE')
+            await this.premiumTemplateLimit(1);
         if (b.categoryId)
             await this.assertCategory(b.categoryId);
         const data = b.data ?? shared_1.mbDocumentDataSchema.parse({ messages: [{ id: 'm1' }] });
@@ -220,6 +231,7 @@ let MessageBuilderService = class MessageBuilderService {
         const guildId = requireGuild();
         await this.perms.assert(actor.userId, 'messagebuilder.templates_create');
         const mayCreateCats = await this.perms.has(actor.userId, 'messagebuilder.templates_edit');
+        await this.premiumTemplateLimit(b.templates.length);
         const cats = await this.categoryIdsFor(b.templates.map((t) => t.category), mayCreateCats);
         const names = new Set((await this.prisma.messageBuilderDocument.findMany({ where: { guildId, kind: 'TEMPLATE', archivedAt: null }, select: { name: true } })).map((d) => d.name));
         const created = [];
@@ -323,6 +335,6 @@ let MessageBuilderService = class MessageBuilderService {
 exports.MessageBuilderService = MessageBuilderService;
 exports.MessageBuilderService = MessageBuilderService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService, permission_service_1.PermissionService, discord_service_1.DiscordService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService, permission_service_1.PermissionService, discord_service_1.DiscordService, authorization_service_1.AuthorizationService])
 ], MessageBuilderService);
 //# sourceMappingURL=message-builder.service.js.map

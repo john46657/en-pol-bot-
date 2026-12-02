@@ -61,6 +61,8 @@ let PremiumService = class PremiumService {
         return {
             config,
             eligibleModules: shared_1.PREMIUM_ELIGIBLE_MODULES.map((k) => ({ key: k, name: (0, shared_1.moduleDef)(k)?.name ?? k })),
+            extras: shared_1.PREMIUM_EXTRAS,
+            limitLabels: shared_1.PREMIUM_LIMIT_LABEL,
             servers: servers.map((s) => ({
                 id: s.id, guildId: s.guildId, name: s.name, status: s.status,
                 active: (0, shared_1.isPremiumActive)(s.premium, now), expiresAt: s.premium ? iso(s.premium.expiresAt) : null, hadPremium: !!s.premium,
@@ -159,6 +161,7 @@ let PremiumService = class PremiumService {
         const active = (0, shared_1.isPremiumActive)(s.premium, now);
         const daysLeft = s.premium ? (0, shared_1.premiumDaysLeft)(s.premium, now) : 0;
         const locked = [...(await this.authz.premiumLocked(s.id))];
+        const blocked = await this.authz.premiumBlockedExtras(s.guildId);
         return {
             guildId: s.guildId, server: s.name, active, permanent: active && s.premium?.expiresAt === null,
             expiresAt: s.premium ? iso(s.premium.expiresAt) : null, daysLeft,
@@ -166,6 +169,10 @@ let PremiumService = class PremiumService {
             expiringSoon: active && daysLeft !== null && config.remindDays > 0 && daysLeft <= config.remindDays,
             enforced: config.enabled,
             modules: config.modules.map((k) => ({ key: k, name: (0, shared_1.moduleDef)(k)?.name ?? k, locked: locked.includes(k) })),
+            /** Extras nur mit Premium (je Extra: fehlt es diesem Server gerade?) */
+            extras: config.extras.map((k) => ({ key: k, name: shared_1.PREMIUM_EXTRAS.find((e) => e.key === k).name, description: shared_1.PREMIUM_EXTRAS.find((e) => e.key === k).description, locked: blocked.has(k) })),
+            /** Grenzen ohne Premium (nur wenn das Extra „Höhere Grenzen“ gilt) */
+            freeLimits: config.extras.includes('limits') ? Object.entries(config.freeLimits).map(([k, v]) => ({ key: k, label: shared_1.PREMIUM_LIMIT_LABEL[k], max: v })) : [],
             info: config.info, link: config.link,
         };
     }

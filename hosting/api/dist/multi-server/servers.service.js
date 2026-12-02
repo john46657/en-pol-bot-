@@ -232,7 +232,8 @@ let ServersService = class ServersService {
         const nonCore = shared_1.MODULES.filter((m) => !m.system).map((m) => m.key);
         if (!s || s.archivedAt || s.status === 'DISABLED')
             return { registered: !!s, status: s ? (s.archivedAt ? 'ARCHIVED' : s.status) : 'UNKNOWN', disabled: nonCore };
-        return { registered: true, status: s.status, disabled: [...(await this.authz.disabledModules(s.id))] };
+        // `premiumBlocked`: Premium-Extras, die diesem Server fehlen (Branding, Bot-Profil, Sicherungen, Hinweis unter Antworten …)
+        return { registered: true, status: s.status, disabled: [...(await this.authz.disabledModules(s.id))], premiumBlocked: [...(await this.authz.premiumBlockedExtras(s.guildId))] };
     }
     // ───────── Mitgliedschaften ─────────
     async members(actor, serverId) {

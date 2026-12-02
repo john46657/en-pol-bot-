@@ -20,9 +20,35 @@ export interface PremiumConfig {
   link: string | null;
   /** Tage vor Ablauf, ab denen das Dashboard des Servers auf das baldige Ende hinweist (0 = nie). */
   remindDays: number;
+  /** Extras, die nur Server mit Premium bekommen (siehe `PREMIUM_EXTRAS`). */
+  extras: PremiumExtraKey[];
+  /** Grenzen für Server OHNE Premium (Extra `limits`). */
+  freeLimits: PremiumFreeLimits;
 }
 
-export const DEFAULT_PREMIUM_CONFIG: PremiumConfig = { enabled: false, modules: [], info: null, link: null, remindDays: 7 };
+/**
+ * Premium-Extras: Funktionen, die es nur mit Premium gibt (zusätzlich zu ganzen Premium-Modulen).
+ * Wie die Module gelten sie nur, wenn die Sperre aktiv ist.
+ */
+export const PREMIUM_EXTRAS = [
+  { key: 'ai_review', name: 'KI-Bewerbungsprüfung', description: 'Automatische und manuelle KI-Einschätzung von Bewerbungen (Gemini, Groq …)' },
+  { key: 'limits', name: 'Höhere Grenzen', description: 'Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium' },
+  { key: 'branding', name: 'Eigenes Branding', description: 'Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup → Branding)' },
+  { key: 'bot_profile', name: 'Bot-Profil je Server', description: 'Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)' },
+  { key: 'server_backup', name: 'Server-Sicherungen', description: 'Bot-Einstellungen sichern und wiederherstellen (/backup)' },
+  { key: 'no_footer', name: 'Ohne Werbe-Hinweis', description: 'Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium' },
+] as const;
+export type PremiumExtraKey = (typeof PREMIUM_EXTRAS)[number]['key'];
+export const PREMIUM_EXTRA_KEYS: readonly PremiumExtraKey[] = PREMIUM_EXTRAS.map((e) => e.key);
+export const premiumExtraName = (k: string) => PREMIUM_EXTRAS.find((e) => e.key === k)?.name ?? k;
+
+export interface PremiumFreeLimits { ticketPanels: number; ticketCategories: number; mbTemplates: number }
+export const PREMIUM_LIMIT_LABEL: Record<keyof PremiumFreeLimits, string> = { ticketPanels: 'Ticket-Panels', ticketCategories: 'Ticket-Arten', mbTemplates: 'Embed-Builder-Vorlagen' };
+export const DEFAULT_FREE_LIMITS: PremiumFreeLimits = { ticketPanels: 1, ticketCategories: 10, mbTemplates: 10 };
+/** Hinweis unter Bot-Antworten auf Servern ohne Premium (Extra `no_footer`). */
+export const PREMIUM_FOOTER = 'Gratis-Version · mit Premium ohne diesen Hinweis · /premium';
+
+export const DEFAULT_PREMIUM_CONFIG: PremiumConfig = { enabled: false, modules: [], info: null, link: null, remindDays: 7, extras: [...PREMIUM_EXTRA_KEYS], freeLimits: { ...DEFAULT_FREE_LIMITS } };
 export const PREMIUM_INFO_MAX = 500;
 /** Höchstlaufzeit einer Vergabe/eines Codes. */
 export const PREMIUM_MAX_DAYS = 3650;
@@ -39,7 +65,11 @@ export function parsePremiumConfig(raw: unknown): PremiumConfig {
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const link = text(o.link, 300);
   const remind = typeof o.remindDays === 'number' && Number.isInteger(o.remindDays) ? Math.min(Math.max(o.remindDays, 0), 60) : DEFAULT_PREMIUM_CONFIG.remindDays;
-  return { enabled: o.enabled === true, modules, info: text(o.info, PREMIUM_INFO_MAX), link: link && /^https:\/\//.test(link) ? link : null, remindDays: remind };
+  // ohne gespeicherte Auswahl: alle Extras (greifen ohnehin erst mit aktiver Sperre)
+  const extras = Array.isArray(o.extras) ? [...new Set(o.extras.filter((e): e is PremiumExtraKey => typeof e === 'string' && (PREMIUM_EXTRA_KEYS as readonly string[]).includes(e)))] : [...PREMIUM_EXTRA_KEYS];
+  const fl = o.freeLimits && typeof o.freeLimits === 'object' ? (o.freeLimits as Record<string, unknown>) : {};
+  const lim = (k: keyof PremiumFreeLimits) => (typeof fl[k] === 'number' && Number.isInteger(fl[k]) ? Math.min(Math.max(fl[k] as number, 0), 1000) : DEFAULT_FREE_LIMITS[k]);
+  return { enabled: o.enabled === true, modules, info: text(o.info, PREMIUM_INFO_MAX), link: link && /^https:\/\//.test(link) ? link : null, remindDays: remind, extras, freeLimits: { ticketPanels: lim('ticketPanels'), ticketCategories: lim('ticketCategories'), mbTemplates: lim('mbTemplates') } };
 }
 
 /** Premium-Stand eines Servers (`null` = nie Premium gehabt). `expiresAt: null` = dauerhaft. */
@@ -55,6 +85,12 @@ export function isPremiumActive(grant: PremiumGrant | null | undefined, now: Dat
 export function premiumLockedModules(config: PremiumConfig, grant: PremiumGrant | null | undefined, now: Date = new Date()): string[] {
   if (!config.enabled || isPremiumActive(grant, now)) return [];
   return config.modules.filter((m) => PREMIUM_ELIGIBLE_MODULES.includes(m));
+}
+
+/** Extras, die einem Server ohne aktives Premium fehlen. */
+export function premiumBlockedExtras(config: PremiumConfig, grant: PremiumGrant | null | undefined, now: Date = new Date()): PremiumExtraKey[] {
+  if (!config.enabled || isPremiumActive(grant, now)) return [];
+  return config.extras;
 }
 
 const DAY = 86_400_000;

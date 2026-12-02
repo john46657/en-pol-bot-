@@ -9,6 +9,7 @@ import { Badge, Button, Card, ErrorState, Field, Input, SkeletonRows, fmt } from
 export interface PremiumStatus {
   guildId: string; server: string; active: boolean; permanent: boolean; expiresAt: string | null; daysLeft: number | null; expiringSoon: boolean;
   enforced: boolean; modules: { key: string; name: string; locked: boolean }[]; info: string | null; link: string | null;
+  extras: { key: string; name: string; description: string; locked: boolean }[]; freeLimits: { key: string; label: string; max: number }[];
 }
 
 /** Premium eines Servers: Status, Premium-Module, Code einlösen (nur mit `modules.manage`; das Backend prüft selbst). */
@@ -43,7 +44,20 @@ export function PremiumCard({ guildId, className }: { guildId: string; className
               {!s.enforced && <p className="mt-1 text-xs text-muted">Zurzeit sind alle Module auch ohne Premium freigeschaltet.</p>}
               {s.modules.some((m) => m.locked) && <p className="mt-1 text-xs text-muted">Gesperrte Module sind nur ausgeblendet – die Daten bleiben erhalten und sind mit Premium sofort wieder da.</p>}
             </div>
-          ) : <p className="text-sm text-muted">Zurzeit gehören keine Module zu Premium.</p>}
+          ) : null}
+          {s.extras.length > 0 && (
+            <div>
+              <p className="mb-1 text-sm font-medium">Nur mit Premium</p>
+              <ul className="grid gap-1.5 sm:grid-cols-2">{s.extras.map((x) => (
+                <li key={x.key} className="flex items-start gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm">
+                  <span aria-hidden>{x.locked ? '🔒' : '✅'}</span>
+                  <span><span className="font-medium">{x.name}</span><span className="block text-xs text-muted">{x.description}</span></span>
+                </li>
+              ))}</ul>
+              {s.freeLimits.length > 0 && !s.active && s.enforced && <p className="mt-1 text-xs text-muted">Ohne Premium: {s.freeLimits.map((l) => `höchstens ${l.max} ${l.label}`).join(', ')}.</p>}
+            </div>
+          )}
+          {!s.modules.length && !s.extras.length && <p className="text-sm text-muted">Zurzeit gehört nichts zu Premium.</p>}
           {!s.active && (s.info || s.link) && (
             <div className="rounded-md border border-line p-3 text-sm">
               {s.info && <p className="whitespace-pre-line">{s.info}</p>}

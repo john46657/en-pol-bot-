@@ -8,18 +8,44 @@ declare const configBody: z.ZodObject<{
     info: z.ZodEffects<z.ZodOptional<z.ZodNullable<z.ZodString>>, string | null, string | null | undefined>;
     link: z.ZodEffects<z.ZodUnion<[z.ZodOptional<z.ZodNullable<z.ZodString>>, z.ZodLiteral<"">]>, string | null, string | null | undefined>;
     remindDays: z.ZodNumber;
+    extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodString, "ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer", string>, "many">, ("ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer")[], string[]>>;
+    freeLimits: z.ZodOptional<z.ZodObject<{
+        ticketPanels: z.ZodNumber;
+        ticketCategories: z.ZodNumber;
+        mbTemplates: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        ticketPanels: number;
+        ticketCategories: number;
+        mbTemplates: number;
+    }, {
+        ticketPanels: number;
+        ticketCategories: number;
+        mbTemplates: number;
+    }>>;
 }, "strict", z.ZodTypeAny, {
     link: string | null;
     info: string | null;
     modules: string[];
     enabled: boolean;
     remindDays: number;
+    extras?: ("ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer")[] | undefined;
+    freeLimits?: {
+        ticketPanels: number;
+        ticketCategories: number;
+        mbTemplates: number;
+    } | undefined;
 }, {
     modules: string[];
     enabled: boolean;
     remindDays: number;
     link?: string | null | undefined;
     info?: string | null | undefined;
+    extras?: string[] | undefined;
+    freeLimits?: {
+        ticketPanels: number;
+        ticketCategories: number;
+        mbTemplates: number;
+    } | undefined;
 }>;
 declare const grantBody: z.ZodObject<{
     days: z.ZodNullable<z.ZodNumber>;
@@ -78,6 +104,32 @@ export declare class OwnerPremiumController {
             key: string;
             name: string;
         }[];
+        extras: readonly [{
+            readonly key: "ai_review";
+            readonly name: "KI-Bewerbungspr\u00FCfung";
+            readonly description: "Automatische und manuelle KI-Einsch\u00E4tzung von Bewerbungen (Gemini, Groq \u2026)";
+        }, {
+            readonly key: "limits";
+            readonly name: "H\u00F6here Grenzen";
+            readonly description: "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium";
+        }, {
+            readonly key: "branding";
+            readonly name: "Eigenes Branding";
+            readonly description: "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup \u2192 Branding)";
+        }, {
+            readonly key: "bot_profile";
+            readonly name: "Bot-Profil je Server";
+            readonly description: "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)";
+        }, {
+            readonly key: "server_backup";
+            readonly name: "Server-Sicherungen";
+            readonly description: "Bot-Einstellungen sichern und wiederherstellen (/backup)";
+        }, {
+            readonly key: "no_footer";
+            readonly name: "Ohne Werbe-Hinweis";
+            readonly description: "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium";
+        }];
+        limitLabels: Record<keyof import("@enrp/shared").PremiumFreeLimits, string>;
         servers: {
             id: string;
             guildId: string;
@@ -158,6 +210,17 @@ export declare class PremiumController {
             key: string;
             name: string;
             locked: boolean;
+        }[];
+        extras: {
+            key: "ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer";
+            name: "KI-Bewerbungsprüfung" | "Höhere Grenzen" | "Eigenes Branding" | "Bot-Profil je Server" | "Server-Sicherungen" | "Ohne Werbe-Hinweis";
+            description: "Automatische und manuelle KI-Einschätzung von Bewerbungen (Gemini, Groq …)" | "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium" | "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup → Branding)" | "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)" | "Bot-Einstellungen sichern und wiederherstellen (/backup)" | "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium";
+            locked: boolean;
+        }[];
+        freeLimits: {
+            key: string;
+            label: string;
+            max: any;
         }[];
         info: string | null;
         link: string | null;

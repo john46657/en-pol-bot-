@@ -1,6 +1,7 @@
 import { guard } from '../access';
 import { COLORS, errorReply, okReply, plain, type Reply } from '../format';
 import { redact } from '../safety';
+import { requirePremium } from '../premium-state';
 import type { CommandDef, Ctx } from './types';
 
 /**
@@ -211,6 +212,8 @@ export const BOT_PROFILE_COMMANDS: CommandDef[] = [{
     if (!p || !c.guildId) return errorReply('Das geht nur auf einem Discord-Server.');
     const scope: Scope = c.opts.bereich === 'global' ? 'global' : 'server';
     const blocked = await scopeAllowed(c, scope, p); if (blocked) return blocked;
+    // Name/Bild nur für diesen Server = Premium-Extra „Bot-Profil je Server“
+    if (scope === 'server' && (sub === 'name' || sub === 'avatar')) { const prem = await requirePremium(c.api, c.guildId, 'bot_profile'); if (prem) return prem; }
     if (sub === 'name') return setName(c, p, scope);
     if (sub === 'avatar') return setAvatar(c, p, scope);
     if (sub === 'status') return setStatus(c, p);

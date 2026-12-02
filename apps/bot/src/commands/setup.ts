@@ -2,6 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { renderWelcomeText } from '@enrp/shared';
 import { guard } from '../access';
 import { brand, toneColor } from '../branding';
+import { requirePremium } from '../premium-state';
 import { errorReply, plain, type ButtonSpec, type EmbedData, type Reply, type SelectSpec } from '../format';
 import { ACCESS_LEVELS, CHANNEL_LABEL, ConfigConflictError, ConfigValidationError, LEVEL_LABEL, SETUP_CHANNELS, TOGGLE_MODULES, SECTION_SCHEMAS, type AccessLevel, type GuildConfig, type GuildConfigPatch, type SetupChannel } from '../guild-config';
 import type { CommandDef, Ctx, InteractionDef } from './types';
@@ -200,7 +201,11 @@ export const SETUP_INTERACTION: InteractionDef = {
     try {
       const cfg = await cfgOf(c);
       switch (action) {
-        case 'modal': return arg === 'general' || arg === 'colors' || arg === 'welcome' ? modal(cfg, arg) : errorReply('Unbekannter Schritt.');
+        case 'modal': {
+          // Name/Logo/Farben = Premium-Extra „Eigenes Branding“ (Begrüßung bleibt frei)
+          if (arg === 'general' || arg === 'colors') { const p = await requirePremium(c.api, c.guildId, 'branding'); if (p) return p; }
+          return arg === 'general' || arg === 'colors' || arg === 'welcome' ? modal(cfg, arg) : errorReply('Unbekannter Schritt.');
+        }
         case 'page':
           if (arg === 'channels') return channelsPanel(cfg);
           if (arg === 'roles') return rolesPanel(cfg);

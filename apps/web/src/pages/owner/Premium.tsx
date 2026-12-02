@@ -6,10 +6,11 @@ import { errText } from '../../lib/tickets';
 import { Toggle } from '../../components/ApplicationSettings';
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, SkeletonRows, Textarea, confirmDialog, fmt } from '../../components/ui';
 
-interface Config { enabled: boolean; modules: string[]; info: string | null; link: string | null; remindDays: number }
+type Limits = { ticketPanels: number; ticketCategories: number; mbTemplates: number };
+interface Config { enabled: boolean; modules: string[]; info: string | null; link: string | null; remindDays: number; extras: string[]; freeLimits: Limits }
 interface ServerRow { id: string; guildId: string; name: string; status: string; active: boolean; expiresAt: string | null; hadPremium: boolean; permanent: boolean; daysLeft: number | null; source: string | null; note: string | null }
 interface CodeRow { id: string; code: string; days: number | null; duration: string; maxUses: number; uses: number; validUntil: string | null; note: string | null; createdAt: string; state: 'OPEN' | 'USED' | 'EXPIRED' | 'REVOKED' }
-interface Overview { config: Config; eligibleModules: { key: string; name: string }[]; servers: ServerRow[]; codes: CodeRow[]; redemptions: { id: string; at: string; server: string; code: string; afterUntil: string | null }[] }
+interface Overview { config: Config; eligibleModules: { key: string; name: string }[]; extras: readonly { key: string; name: string; description: string }[]; limitLabels: Record<keyof Limits, string>; servers: ServerRow[]; codes: CodeRow[]; redemptions: { id: string; at: string; server: string; code: string; afterUntil: string | null }[] }
 
 const CODE_STATE: Record<CodeRow['state'], { label: string; tone: 'success' | 'neutral' | 'warning' | 'danger' }> = {
   OPEN: { label: 'Offen', tone: 'success' }, USED: { label: 'Eingelöst', tone: 'neutral' }, EXPIRED: { label: 'Abgelaufen', tone: 'warning' }, REVOKED: { label: 'Gesperrt', tone: 'danger' },
@@ -30,7 +31,7 @@ export function OwnerPremium() {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card p-4"><p className="text-xs text-muted">Server mit Premium</p><p className="text-2xl font-bold">{active} <span className="text-base font-normal text-muted">/ {d.servers.length}</span></p></div>
         <div className="card p-4"><p className="text-xs text-muted">Offene Codes</p><p className="text-2xl font-bold">{d.codes.filter((c) => c.state === 'OPEN').length}</p></div>
-        <div className="card p-4"><p className="text-xs text-muted">Sperre</p><p className="text-2xl font-bold">{d.config.enabled ? 'aktiv' : 'aus'}</p><p className="text-xs text-muted">{d.config.modules.length} Premium-Modul(e)</p></div>
+        <div className="card p-4"><p className="text-xs text-muted">Sperre</p><p className="text-2xl font-bold">{d.config.enabled ? 'aktiv' : 'aus'}</p><p className="text-xs text-muted">{d.config.modules.length} Premium-Modul(e) · {d.config.extras.length} Extra(s)</p></div>
       </div>
       <ConfigCard overview={d} />
       <ServersCard servers={d.servers} />
@@ -49,6 +50,8 @@ function ConfigCard({ overview }: { overview: Overview }) {
   });
   const dirty = JSON.stringify(c) !== JSON.stringify(overview.config);
   const toggleModule = (k: string) => setC({ ...c, modules: c.modules.includes(k) ? c.modules.filter((m) => m !== k) : [...c.modules, k] });
+  const toggleExtra = (k: string) => setC({ ...c, extras: c.extras.includes(k) ? c.extras.filter((m) => m !== k) : [...c.extras, k] });
+  const setLimit = (k: keyof Limits, v: string) => setC({ ...c, freeLimits: { ...c.freeLimits, [k]: Math.max(0, Math.min(1000, Number(v) || 0)) } });
   return (
     <Card title="Einstellungen" actions={save.isSuccess && !dirty ? <span className="text-xs text-success">Gespeichert</span> : null}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -67,6 +70,28 @@ function ConfigCard({ overview }: { overview: Overview }) {
           </div>
           <p className="mt-1 text-xs text-muted">Das Grundsystem (Benutzer, Rollen, Einstellungen) ist nie Premium.</p>
         </fieldset>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium">Premium-Extras <span className="font-normal text-muted">(nur mit Premium)</span></legend>
+          <div className="grid gap-2 md:grid-cols-2">
+            {overview.extras.map((x) => (
+              <label key={x.key} className="flex cursor-pointer items-start gap-2 rounded-md border border-line px-3 py-2 text-sm hover:bg-panel-2">
+                <input type="checkbox" className="mt-1" checked={c.extras.includes(x.key)} onChange={() => toggleExtra(x.key)} />
+                <span><span className="font-medium">{x.name}</span><span className="block text-xs text-muted">{x.description}</span></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {c.extras.includes('limits') && (
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">Grenzen ohne Premium</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {(Object.keys(overview.limitLabels) as (keyof Limits)[]).map((k) => (
+                <Field key={k} label={`Max. ${overview.limitLabels[k]}`}>{(id) => <Input id={id} type="number" min={0} max={1000} value={c.freeLimits[k]} onChange={(e) => setLimit(k, e.target.value)} />}</Field>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">Bereits vorhandene Einträge bleiben erhalten – nur neue werden ohne Premium abgelehnt. Mit Premium gibt es keine Grenze.</p>
+          </fieldset>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Hinweis für Server ohne Premium" hint="z. B. wie man Premium bekommt">{(id) => <Textarea id={id} rows={3} maxLength={500} value={c.info ?? ''} onChange={(e) => setC({ ...c, info: e.target.value || null })} />}</Field>
           <div className="space-y-3">

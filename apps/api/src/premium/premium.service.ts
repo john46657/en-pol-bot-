@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   extendPremium, generatePremiumCode, isPremiumActive, maskPremiumCode, moduleDef, normalizePremiumCode, parsePremiumConfig,
-  PREMIUM_ELIGIBLE_MODULES, premiumDaysLeft, premiumDurationText, type PremiumConfig,
+  PREMIUM_ELIGIBLE_MODULES, PREMIUM_EXTRAS, PREMIUM_LIMIT_LABEL, premiumDaysLeft, premiumDurationText, type PremiumConfig,
 } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService, type Actor } from '../audit/audit.service';
@@ -29,7 +29,7 @@ export class PremiumService {
     return parsePremiumConfig(row?.value);
   }
 
-  async setConfig(actor: Actor, input: PremiumConfig) {
+  async setConfig(actor: Actor, input: Omit<PremiumConfig, 'extras' | 'freeLimits'> & Partial<Pick<PremiumConfig, 'extras' | 'freeLimits'>>) {
     const before = await this.config();
     const unknown = input.modules.filter((m) => !PREMIUM_ELIGIBLE_MODULES.includes(m));
     if (unknown.length) throw new AppError('VALIDATION_FAILED', `Diese Module können nicht Premium sein: ${unknown.join(', ')}`);
@@ -52,6 +52,8 @@ export class PremiumService {
     return {
       config,
       eligibleModules: PREMIUM_ELIGIBLE_MODULES.map((k) => ({ key: k, name: moduleDef(k)?.name ?? k })),
+      extras: PREMIUM_EXTRAS,
+      limitLabels: PREMIUM_LIMIT_LABEL,
       servers: servers.map((s) => ({
         id: s.id, guildId: s.guildId, name: s.name, status: s.status,
         active: isPremiumActive(s.premium, now), expiresAt: s.premium ? iso(s.premium.expiresAt) : null, hadPremium: !!s.premium,
@@ -149,6 +151,7 @@ export class PremiumService {
     const active = isPremiumActive(s.premium, now);
     const daysLeft = s.premium ? premiumDaysLeft(s.premium, now) : 0;
     const locked = [...(await this.authz.premiumLocked(s.id))];
+    const blocked = await this.authz.premiumBlockedExtras(s.guildId);
     return {
       guildId: s.guildId, server: s.name, active, permanent: active && s.premium?.expiresAt === null,
       expiresAt: s.premium ? iso(s.premium.expiresAt) : null, daysLeft,
@@ -156,6 +159,10 @@ export class PremiumService {
       expiringSoon: active && daysLeft !== null && config.remindDays > 0 && daysLeft <= config.remindDays,
       enforced: config.enabled,
       modules: config.modules.map((k) => ({ key: k, name: moduleDef(k)?.name ?? k, locked: locked.includes(k) })),
+      /** Extras nur mit Premium (je Extra: fehlt es diesem Server gerade?) */
+      extras: config.extras.map((k) => ({ key: k, name: PREMIUM_EXTRAS.find((e) => e.key === k)!.name, description: PREMIUM_EXTRAS.find((e) => e.key === k)!.description, locked: blocked.has(k) })),
+      /** Grenzen ohne Premium (nur wenn das Extra „Höhere Grenzen“ gilt) */
+      freeLimits: config.extras.includes('limits') ? Object.entries(config.freeLimits).map(([k, v]) => ({ key: k, label: PREMIUM_LIMIT_LABEL[k as keyof typeof PREMIUM_LIMIT_LABEL], max: v })) : [],
       info: config.info, link: config.link,
     };
   }

@@ -16175,8 +16175,8 @@ var require_cache = __commonJS({
        * @returns {requestResponseList}
        */
       #batchCacheOperations(operations) {
-        const cache = this.#relevantRequestResponseList;
-        const backupCache = [...cache];
+        const cache2 = this.#relevantRequestResponseList;
+        const backupCache = [...cache2];
         const addedItems = [];
         const resultList = [];
         try {
@@ -16203,9 +16203,9 @@ var require_cache = __commonJS({
                 return [];
               }
               for (const requestResponse of requestResponses) {
-                const idx = cache.indexOf(requestResponse);
+                const idx = cache2.indexOf(requestResponse);
                 assert(idx !== -1);
-                cache.splice(idx, 1);
+                cache2.splice(idx, 1);
               }
             } else if (operation.type === "put") {
               if (operation.response == null) {
@@ -16235,11 +16235,11 @@ var require_cache = __commonJS({
               }
               requestResponses = this.#queryCache(operation.request);
               for (const requestResponse of requestResponses) {
-                const idx = cache.indexOf(requestResponse);
+                const idx = cache2.indexOf(requestResponse);
                 assert(idx !== -1);
-                cache.splice(idx, 1);
+                cache2.splice(idx, 1);
               }
-              cache.push([operation.request, operation.response]);
+              cache2.push([operation.request, operation.response]);
               addedItems.push([operation.request, operation.response]);
             }
             resultList.push([operation.request, operation.response]);
@@ -16413,13 +16413,13 @@ var require_cachestorage = __commonJS({
         if (options2.cacheName != null) {
           if (this.#caches.has(options2.cacheName)) {
             const cacheList = this.#caches.get(options2.cacheName);
-            const cache = new Cache(kConstruct, cacheList);
-            return await cache.match(request, options2);
+            const cache2 = new Cache(kConstruct, cacheList);
+            return await cache2.match(request, options2);
           }
         } else {
           for (const cacheList of this.#caches.values()) {
-            const cache = new Cache(kConstruct, cacheList);
-            const response = await cache.match(request, options2);
+            const cache2 = new Cache(kConstruct, cacheList);
+            const response = await cache2.match(request, options2);
             if (response !== void 0) {
               return response;
             }
@@ -16449,12 +16449,12 @@ var require_cachestorage = __commonJS({
         webidl.argumentLengthCheck(arguments, 1, prefix);
         cacheName = webidl.converters.DOMString(cacheName, prefix, "cacheName");
         if (this.#caches.has(cacheName)) {
-          const cache2 = this.#caches.get(cacheName);
-          return new Cache(kConstruct, cache2);
+          const cache3 = this.#caches.get(cacheName);
+          return new Cache(kConstruct, cache3);
         }
-        const cache = [];
-        this.#caches.set(cacheName, cache);
-        return new Cache(kConstruct, cache);
+        const cache2 = [];
+        this.#caches.set(cacheName, cache2);
+        return new Cache(kConstruct, cache2);
       }
       /**
        * @see https://w3c.github.io/ServiceWorker/#cache-storage-delete
@@ -32207,10 +32207,10 @@ var require_CachedManager = __commonJS({
       get cache() {
         return this._cache;
       }
-      _add(data, cache = true, { id: id3, extras = [] } = {}) {
+      _add(data, cache2 = true, { id: id3, extras = [] } = {}) {
         const existing = this.cache.get(id3 ?? data.id);
         if (existing) {
-          if (cache) {
+          if (cache2) {
             existing._patch(data);
             return existing;
           }
@@ -32219,7 +32219,7 @@ var require_CachedManager = __commonJS({
           return clone;
         }
         const entry = this.holds ? new this.holds(this.client, data, ...extras) : data;
-        if (cache) this.cache.set(id3 ?? entry.id, entry);
+        if (cache2) this.cache.set(id3 ?? entry.id, entry);
         return entry;
       }
     };
@@ -32905,8 +32905,8 @@ var require_PermissionOverwriteManager = __commonJS({
        * @type {Collection<Snowflake, PermissionOverwrites>}
        * @name PermissionOverwriteManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.channel] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.channel] });
       }
       /**
        * Replaces the permission overwrites in this channel.
@@ -37466,8 +37466,8 @@ var require_ApplicationCommandManager = __commonJS({
        * @type {Collection<Snowflake, ApplicationCommand>}
        * @name ApplicationCommandManager#cache
        */
-      _add(data, cache, guildId) {
-        return super._add(data, cache, { extras: [this.guild, guildId] });
+      _add(data, cache2, guildId) {
+        return super._add(data, cache2, { extras: [this.guild, guildId] });
       }
       /**
        * The APIRouter path to the commands
@@ -37528,16 +37528,16 @@ var require_ApplicationCommandManager = __commonJS({
        *   .then(commands => console.log(`Fetched ${commands.size} commands`))
        *   .catch(console.error);
        */
-      async fetch(id3, { guildId, cache = true, force = false, locale, withLocalizations } = {}) {
+      async fetch(id3, { guildId, cache: cache2 = true, force = false, locale, withLocalizations } = {}) {
         if (typeof id3 === "object") {
-          ({ guildId, cache = true, locale, withLocalizations } = id3);
+          ({ guildId, cache: cache2 = true, locale, withLocalizations } = id3);
         } else if (id3) {
           if (!force) {
             const existing = this.cache.get(id3);
             if (existing) return existing;
           }
           const command = await this.client.rest.get(this.commandPath({ id: id3, guildId }));
-          return this._add(command, cache);
+          return this._add(command, cache2);
         }
         const data = await this.client.rest.get(this.commandPath({ guildId }), {
           headers: {
@@ -37545,7 +37545,7 @@ var require_ApplicationCommandManager = __commonJS({
           },
           query: makeURLSearchParams2({ with_localizations: withLocalizations })
         });
-        return data.reduce((coll, command) => coll.set(command.id, this._add(command, cache, guildId)), new Collection2());
+        return data.reduce((coll, command) => coll.set(command.id, this._add(command, cache2, guildId)), new Collection2());
       }
       /**
        * Creates an application command.
@@ -37775,8 +37775,8 @@ var require_ApplicationEmojiManager = __commonJS({
         super(application.client, ApplicationEmoji, iterable);
         this.application = application;
       }
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.application] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.application] });
       }
       /**
        * Options used for creating an emoji of the application
@@ -37822,18 +37822,18 @@ var require_ApplicationEmojiManager = __commonJS({
        *   .then(emoji => console.log(`The emoji name is: ${emoji.name}`))
        *   .catch(console.error);
        */
-      async fetch(id3, { cache = true, force = false } = {}) {
+      async fetch(id3, { cache: cache2 = true, force = false } = {}) {
         if (id3) {
           if (!force) {
             const existing = this.cache.get(id3);
             if (existing) return existing;
           }
           const emoji2 = await this.client.rest.get(Routes2.applicationEmoji(this.application.id, id3));
-          return this._add(emoji2, cache);
+          return this._add(emoji2, cache2);
         }
         const { items: data } = await this.client.rest.get(Routes2.applicationEmojis(this.application.id));
         const emojis = new Collection2();
-        for (const emoji2 of data) emojis.set(emoji2.id, this._add(emoji2, cache));
+        for (const emoji2 of data) emojis.set(emoji2.id, this._add(emoji2, cache2));
         return emojis;
       }
       /**
@@ -38060,14 +38060,14 @@ var require_EntitlementManager = __commonJS({
        */
       async fetch(options2) {
         if (!options2) return this._fetchMany(options2);
-        const { entitlement, cache, force } = options2;
+        const { entitlement, cache: cache2, force } = options2;
         const resolvedEntitlement = this.resolveId(entitlement ?? options2);
         if (resolvedEntitlement) {
-          return this._fetchSingle({ entitlement: resolvedEntitlement, cache, force });
+          return this._fetchSingle({ entitlement: resolvedEntitlement, cache: cache2, force });
         }
         return this._fetchMany(options2);
       }
-      async _fetchSingle({ entitlement, cache, force = false }) {
+      async _fetchSingle({ entitlement, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(entitlement);
           if (existing) {
@@ -38075,9 +38075,9 @@ var require_EntitlementManager = __commonJS({
           }
         }
         const data = await this.client.rest.get(Routes2.entitlement(this.client.application.id, entitlement));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
-      async _fetchMany({ limit, guild, user, skus, excludeEnded, excludeDeleted, cache, before, after } = {}) {
+      async _fetchMany({ limit, guild, user, skus, excludeEnded, excludeDeleted, cache: cache2, before, after } = {}) {
         const query = makeURLSearchParams2({
           limit,
           guild_id: guild && this.client.guilds.resolveId(guild),
@@ -38090,7 +38090,7 @@ var require_EntitlementManager = __commonJS({
         });
         const entitlements = await this.client.rest.get(Routes2.entitlements(this.client.application.id), { query });
         return entitlements.reduce(
-          (coll, entitlement) => coll.set(entitlement.id, this._add(entitlement, cache)),
+          (coll, entitlement) => coll.set(entitlement.id, this._add(entitlement, cache2)),
           new Collection2()
         );
       }
@@ -38256,12 +38256,12 @@ var require_SubscriptionManager = __commonJS({
        */
       async fetch(options2 = {}) {
         if (typeof options2 !== "object") throw new DiscordjsTypeError2(ErrorCodes2.InvalidType, "options", "object", true);
-        const { after, before, cache, limit, sku, subscriptionId, user } = options2;
+        const { after, before, cache: cache2, limit, sku, subscriptionId, user } = options2;
         const skuId = resolveSKUId(sku);
         if (!skuId) throw new DiscordjsTypeError2(ErrorCodes2.InvalidType, "sku", "SKUResolvable");
         if (subscriptionId) {
           const subscription = await this.client.rest.get(Routes2.skuSubscription(skuId, subscriptionId));
-          return this._add(subscription, cache);
+          return this._add(subscription, cache2);
         }
         const query = makeURLSearchParams2({
           limit,
@@ -38272,7 +38272,7 @@ var require_SubscriptionManager = __commonJS({
         });
         const subscriptions = await this.client.rest.get(Routes2.skuSubscriptions(skuId), { query });
         return subscriptions.reduce(
-          (coll, subscription) => coll.set(subscription.id, this._add(subscription, cache)),
+          (coll, subscription) => coll.set(subscription.id, this._add(subscription, cache2)),
           new Collection2()
         );
       }
@@ -39200,12 +39200,12 @@ var require_memoize = __commonJS({
         throw new TypeError(FUNC_ERROR_TEXT);
       }
       var memoized = function() {
-        var args = arguments, key4 = resolver ? resolver.apply(this, args) : args[0], cache = memoized.cache;
-        if (cache.has(key4)) {
-          return cache.get(key4);
+        var args = arguments, key4 = resolver ? resolver.apply(this, args) : args[0], cache2 = memoized.cache;
+        if (cache2.has(key4)) {
+          return cache2.get(key4);
         }
         var result = func.apply(this, args);
-        memoized.cache = cache.set(key4, result) || cache;
+        memoized.cache = cache2.set(key4, result) || cache2;
         return result;
       };
       memoized.cache = new (memoize.Cache || MapCache)();
@@ -39223,12 +39223,12 @@ var require_memoizeCapped = __commonJS({
     var MAX_MEMOIZE_SIZE = 500;
     function memoizeCapped(func) {
       var result = memoize(func, function(key4) {
-        if (cache.size === MAX_MEMOIZE_SIZE) {
-          cache.clear();
+        if (cache2.size === MAX_MEMOIZE_SIZE) {
+          cache2.clear();
         }
         return key4;
       });
-      var cache = result.cache;
+      var cache2 = result.cache;
       return result;
     }
     module2.exports = memoizeCapped;
@@ -39552,8 +39552,8 @@ var require_arrayIncludesWith = __commonJS({
 // node_modules/.pnpm/lodash@4.18.1/node_modules/lodash/_cacheHas.js
 var require_cacheHas = __commonJS({
   "node_modules/.pnpm/lodash@4.18.1/node_modules/lodash/_cacheHas.js"(exports2, module2) {
-    function cacheHas(cache, key4) {
-      return cache.has(key4);
+    function cacheHas(cache2, key4) {
+      return cache2.has(key4);
     }
     module2.exports = cacheHas;
   }
@@ -48541,14 +48541,14 @@ var require_GuildEmojiRoleManager = __commonJS({
        * @readonly
        */
       get cache() {
-        const cache = new Collection2();
+        const cache2 = new Collection2();
         for (const roleId of this.emoji._roles) {
           const role = this.guild.roles.cache.get(roleId);
           if (role !== void 0) {
-            cache.set(roleId, role);
+            cache2.set(roleId, role);
           }
         }
-        return cache;
+        return cache2;
       }
       /**
        * Adds a role (or multiple roles) to the list of roles that can use this emoji.
@@ -48972,8 +48972,8 @@ var require_ReactionManager = __commonJS({
         super(message.client, MessageReaction, iterable);
         this.message = message;
       }
-      _add(data, cache) {
-        return super._add(data, cache, { id: data.emoji.id ?? data.emoji.name, extras: [this.message] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { id: data.emoji.id ?? data.emoji.name, extras: [this.message] });
       }
       /**
        * The reaction cache of this manager
@@ -51508,15 +51508,15 @@ var require_GuildMemberRoleManager = __commonJS({
        * @readonly
        */
       get cache() {
-        const cache = new Collection2();
-        cache.set(this.guild.id, this.guild.roles.everyone);
+        const cache2 = new Collection2();
+        cache2.set(this.guild.id, this.guild.roles.everyone);
         for (const roleId of this.member._roles) {
           const role = this.guild.roles.cache.get(roleId);
           if (role !== void 0) {
-            cache.set(roleId, role);
+            cache2.set(roleId, role);
           }
         }
-        return cache;
+        return cache2;
       }
       /**
        * The role of the member used to hoist them in a separate category in the users list
@@ -52167,8 +52167,8 @@ var require_MessageManager = __commonJS({
        * @type {Collection<Snowflake, Message>}
        * @name MessageManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache);
+      _add(data, cache2) {
+        return super._add(data, cache2);
       }
       /**
        * Data that can be resolved to a Message object. This can be:
@@ -52221,24 +52221,24 @@ var require_MessageManager = __commonJS({
        */
       fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { message, cache, force } = options2;
+        const { message, cache: cache2, force } = options2;
         const resolvedMessage = this.resolveId(message ?? options2);
-        if (resolvedMessage) return this._fetchSingle({ message: resolvedMessage, cache, force });
+        if (resolvedMessage) return this._fetchSingle({ message: resolvedMessage, cache: cache2, force });
         return this._fetchMany(options2);
       }
-      async _fetchSingle({ message, cache, force = false }) {
+      async _fetchSingle({ message, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(message);
           if (existing && !existing.partial) return existing;
         }
         const data = await this.client.rest.get(Routes2.channelMessage(this.channel.id, message));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
-      async _fetchMany({ cache, ...apiOptions } = {}) {
+      async _fetchMany({ cache: cache2, ...apiOptions } = {}) {
         const data = await this.client.rest.get(Routes2.channelMessages(this.channel.id), {
           query: makeURLSearchParams2(apiOptions)
         });
-        return data.reduce((_data, message) => _data.set(message.id, this._add(message, cache)), new Collection2());
+        return data.reduce((_data, message) => _data.set(message.id, this._add(message, cache2)), new Collection2());
       }
       /**
        * Options used to fetch pinned messages.
@@ -52276,7 +52276,7 @@ var require_MessageManager = __commonJS({
        *   .then(messages => console.log(`Received ${messages.items.length} messages`))
        *   .catch(console.error);
        */
-      async fetchPins({ cache, ...apiOptions } = {}) {
+      async fetchPins({ cache: cache2, ...apiOptions } = {}) {
         const data = await this.client.rest.get(Routes2.channelMessagesPins(this.channel.id), {
           query: makeURLSearchParams2({
             ...apiOptions,
@@ -52289,7 +52289,7 @@ var require_MessageManager = __commonJS({
             get pinnedAt() {
               return new Date(this.pinnedTimestamp);
             },
-            message: this._add(item.message, cache)
+            message: this._add(item.message, cache2)
           })),
           hasMore: data.has_more
         };
@@ -52302,7 +52302,7 @@ var require_MessageManager = __commonJS({
        * @deprecated Use {@link MessageManager#fetchPins} instead.
        * @returns {Promise<Collection<Snowflake, Message>>}
        */
-      async fetchPinned(cache = true) {
+      async fetchPinned(cache2 = true) {
         if (!deprecationEmittedForFetchPinned) {
           process2.emitWarning(
             "The MessageManager#fetchPinned() method is deprecated. Use MessageManager#fetchPins() instead.",
@@ -52312,7 +52312,7 @@ var require_MessageManager = __commonJS({
         }
         const data = await this.client.rest.get(Routes2.channelPins(this.channel.id));
         const messages = new Collection2();
-        for (const message of data) messages.set(message.id, this._add(message, cache));
+        for (const message of data) messages.set(message.id, this._add(message, cache2));
         return messages;
       }
       /**
@@ -53776,8 +53776,8 @@ var require_Action = __commonJS({
       handle(data) {
         return data;
       }
-      getPayload(data, manager, id3, partialType, cache) {
-        return this.client.options.partials.includes(partialType) ? manager._add(data, cache) : manager.cache.get(id3);
+      getPayload(data, manager, id3, partialType, cache2) {
+        return this.client.options.partials.includes(partialType) ? manager._add(data, cache2) : manager.cache.get(id3);
       }
       getChannel(data) {
         const payloadData = {};
@@ -53794,7 +53794,7 @@ var require_Action = __commonJS({
         if (id3 !== void 0) payloadData.id = id3;
         return data[this.client.actions.injectedChannel] ?? this.getPayload({ ...data, ...payloadData }, this.client.channels, id3, Partials2.Channel);
       }
-      getMessage(data, channel, cache) {
+      getMessage(data, channel, cache2) {
         const id3 = data.message_id ?? data.id;
         return data[this.client.actions.injectedMessage] ?? this.getPayload(
           {
@@ -53805,7 +53805,7 @@ var require_Action = __commonJS({
           channel.messages,
           id3,
           Partials2.Message,
-          cache
+          cache2
         );
       }
       getPoll(data, message, channel) {
@@ -54501,8 +54501,8 @@ var require_ThreadOnlyChannel = __commonJS({
        * @param {boolean} [cache=true] Whether to cache the fetched invites
        * @returns {Promise<Collection<string, Invite>>}
        */
-      fetchInvites(cache) {
-        return this.guild.invites.fetch({ channelId: this.id, cache });
+      fetchInvites(cache2) {
+        return this.guild.invites.fetch({ channelId: this.id, cache: cache2 });
       }
       /**
        * Sets the default auto archive duration for all newly created threads in this channel.
@@ -54686,12 +54686,12 @@ var require_ThreadMemberManager = __commonJS({
        * @type {Collection<Snowflake, ThreadMember>}
        * @name ThreadMemberManager#cache
        */
-      _add(data, cache = true) {
+      _add(data, cache2 = true) {
         const existing = this.cache.get(data.user_id);
-        if (cache) existing?._patch(data, { cache });
+        if (cache2) existing?._patch(data, { cache: cache2 });
         if (existing) return existing;
-        const member = new ThreadMember(this.thread, data, { cache });
-        if (cache) this.cache.set(data.user_id, member);
+        const member = new ThreadMember(this.thread, data, { cache: cache2 });
+        if (cache2) this.cache.set(data.user_id, member);
         return member;
       }
       /**
@@ -54811,12 +54811,12 @@ var require_ThreadMemberManager = __commonJS({
        */
       fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { member, withMember, cache, force } = options2;
+        const { member, withMember, cache: cache2, force } = options2;
         const resolvedMember = this.resolveId(member ?? options2);
-        if (resolvedMember) return this._fetchSingle({ member: resolvedMember, withMember, cache, force });
+        if (resolvedMember) return this._fetchSingle({ member: resolvedMember, withMember, cache: cache2, force });
         return this._fetchMany(options2);
       }
-      async _fetchSingle({ member, withMember, cache, force = false }) {
+      async _fetchSingle({ member, withMember, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(member);
           if (existing) return existing;
@@ -54824,13 +54824,13 @@ var require_ThreadMemberManager = __commonJS({
         const data = await this.client.rest.get(Routes2.threadMembers(this.thread.id, member), {
           query: makeURLSearchParams2({ with_member: withMember })
         });
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
-      async _fetchMany({ withMember, after, limit, cache } = {}) {
+      async _fetchMany({ withMember, after, limit, cache: cache2 } = {}) {
         const data = await this.client.rest.get(Routes2.threadMembers(this.thread.id), {
           query: makeURLSearchParams2({ with_member: withMember, after, limit })
         });
-        return data.reduce((col, member) => col.set(member.user_id, this._add(member, cache)), new Collection2());
+        return data.reduce((col, member) => col.set(member.user_id, this._add(member, cache2)), new Collection2());
       }
     };
     module2.exports = ThreadMemberManager;
@@ -55359,14 +55359,14 @@ var require_ThreadManager = __commonJS({
        *   .then(channel => console.log(channel.name))
        *   .catch(console.error);
        */
-      fetch(options2, { cache, force } = {}) {
-        if (!options2) return this.fetchActive(cache);
+      fetch(options2, { cache: cache2, force } = {}) {
+        if (!options2) return this.fetchActive(cache2);
         const channel = this.client.channels.resolveId(options2);
-        if (channel) return this.client.channels.fetch(channel, { cache, force });
+        if (channel) return this.client.channels.fetch(channel, { cache: cache2, force });
         if (options2.archived) {
-          return this.fetchArchived(options2.archived, cache);
+          return this.fetchArchived(options2.archived, cache2);
         }
-        return this.fetchActive(cache);
+        return this.fetchActive(cache2);
       }
       /**
        * Data that can be resolved to a Date object. This can be:
@@ -55399,7 +55399,7 @@ var require_ThreadManager = __commonJS({
        * @param {boolean} [cache=true] Whether to cache the new thread objects if they aren't already
        * @returns {Promise<FetchedThreadsMore>}
        */
-      async fetchArchived({ type = "public", fetchAll = false, before, limit } = {}, cache = true) {
+      async fetchArchived({ type = "public", fetchAll = false, before, limit } = {}, cache2 = true) {
         let path4 = Routes2.channelThreads(this.channel.id, type);
         if (type === "private" && !fetchAll) {
           path4 = Routes2.channelJoinedArchivedThreads(this.channel.id);
@@ -55427,20 +55427,20 @@ var require_ThreadManager = __commonJS({
           }
         }
         const raw = await this.client.rest.get(path4, { query });
-        return this.constructor._mapThreads(raw, this.client, { parent: this.channel, cache });
+        return this.constructor._mapThreads(raw, this.client, { parent: this.channel, cache: cache2 });
       }
       /**
        * Obtains all active threads in the channel.
        * @param {boolean} [cache=true] Whether to cache the fetched data
        * @returns {Promise<FetchedThreads>}
        */
-      async fetchActive(cache = true) {
+      async fetchActive(cache2 = true) {
         const data = await this.channel.guild.channels.rawFetchGuildActiveThreads();
-        return this.constructor._mapThreads(data, this.client, { parent: this.channel, cache });
+        return this.constructor._mapThreads(data, this.client, { parent: this.channel, cache: cache2 });
       }
-      static _mapThreads(rawThreads, client2, { parent, guild, cache }) {
+      static _mapThreads(rawThreads, client2, { parent, guild, cache: cache2 }) {
         const threads = rawThreads.threads.reduce((coll, raw) => {
-          const thread = client2.channels._add(raw, guild ?? parent?.guild, { cache });
+          const thread = client2.channels._add(raw, guild ?? parent?.guild, { cache: cache2 });
           if (parent && thread.parentId !== parent.id) return coll;
           return coll.set(thread.id, thread);
         }, new Collection2());
@@ -55659,8 +55659,8 @@ var require_BaseGuildTextChannel = __commonJS({
        * @param {boolean} [cache=true] Whether or not to cache the fetched invites
        * @returns {Promise<Collection<string, Invite>>}
        */
-      fetchInvites(cache = true) {
-        return this.guild.invites.fetch({ channelId: this.id, cache });
+      fetchInvites(cache2 = true) {
+        return this.guild.invites.fetch({ channelId: this.id, cache: cache2 });
       }
       // These are here only for documentation purposes - they are implemented by TextBasedChannel
       /* eslint-disable no-empty-function */
@@ -55824,8 +55824,8 @@ var require_BaseGuildVoiceChannel = __commonJS({
        * @param {boolean} [cache=true] Whether to cache the fetched invites
        * @returns {Promise<Collection<string, Invite>>}
        */
-      fetchInvites(cache = true) {
-        return this.guild.invites.fetch({ channelId: this.id, cache });
+      fetchInvites(cache2 = true) {
+        return this.guild.invites.fetch({ channelId: this.id, cache: cache2 });
       }
       /**
        * Sets the bitrate of the channel.
@@ -67545,10 +67545,10 @@ var require_ChannelManager = __commonJS({
        * @type {Collection<Snowflake, BaseChannel>}
        * @name ChannelManager#cache
        */
-      _add(data, guild, { cache = true, allowUnknownGuild = false } = {}) {
+      _add(data, guild, { cache: cache2 = true, allowUnknownGuild = false } = {}) {
         const existing = this.cache.get(data.id);
         if (existing) {
-          if (cache) existing._patch(data);
+          if (cache2) existing._patch(data);
           guild?.channels?._add(existing);
           if (ThreadChannelTypes.includes(existing.type)) {
             existing.parent?.threads?._add(existing);
@@ -67560,7 +67560,7 @@ var require_ChannelManager = __commonJS({
           this.client.emit(Events2.Debug, `Failed to find guild, or unknown type for channel ${data.id} ${data.type}`);
           return null;
         }
-        if (cache && !allowUnknownGuild) this.cache.set(channel.id, channel);
+        if (cache2 && !allowUnknownGuild) this.cache.set(channel.id, channel);
         return channel;
       }
       _remove(id3) {
@@ -67617,13 +67617,13 @@ var require_ChannelManager = __commonJS({
        *   .then(channel => console.log(channel.name))
        *   .catch(console.error);
        */
-      async fetch(id3, { allowUnknownGuild = false, cache = true, force = false } = {}) {
+      async fetch(id3, { allowUnknownGuild = false, cache: cache2 = true, force = false } = {}) {
         if (!force) {
           const existing = this.cache.get(id3);
           if (existing && !existing.partial) return existing;
         }
         const data = await this.client.rest.get(Routes2.channel(id3));
-        return this._add(data, null, { cache, allowUnknownGuild });
+        return this._add(data, null, { cache: cache2, allowUnknownGuild });
       }
     };
     module2.exports = ChannelManager2;
@@ -68153,8 +68153,8 @@ var require_AutoModerationRuleManager = __commonJS({
        * @param {AutoModerationRuleResolvable} autoModerationRule The AutoModerationRule resolvable to resolve
        * @returns {?Snowflake}
        */
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.guild] });
       }
       /**
        * Options used to set the trigger metadata of an auto moderation rule.
@@ -68342,20 +68342,20 @@ var require_AutoModerationRuleManager = __commonJS({
        */
       fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { autoModerationRule, cache, force } = options2;
+        const { autoModerationRule, cache: cache2, force } = options2;
         const resolvedAutoModerationRule = this.resolveId(autoModerationRule ?? options2);
         if (resolvedAutoModerationRule) {
-          return this._fetchSingle({ autoModerationRule: resolvedAutoModerationRule, cache, force });
+          return this._fetchSingle({ autoModerationRule: resolvedAutoModerationRule, cache: cache2, force });
         }
         return this._fetchMany(options2);
       }
-      async _fetchSingle({ autoModerationRule, cache, force = false }) {
+      async _fetchSingle({ autoModerationRule, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(autoModerationRule);
           if (existing) return existing;
         }
         const data = await this.client.rest.get(Routes2.guildAutoModerationRule(this.guild.id, autoModerationRule));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
       async _fetchMany(options2 = {}) {
         const data = await this.client.rest.get(Routes2.guildAutoModerationRules(this.guild.id));
@@ -68419,8 +68419,8 @@ var require_GuildBanManager = __commonJS({
        * @type {Collection<Snowflake, GuildBan>}
        * @name GuildBanManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { id: data.user.id, extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { id: data.user.id, extras: [this.guild] });
       }
       /**
        * Data that resolves to give a GuildBan object. This can be:
@@ -68481,27 +68481,27 @@ var require_GuildBanManager = __commonJS({
        */
       async fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { user, cache, force, limit, before, after } = options2;
+        const { user, cache: cache2, force, limit, before, after } = options2;
         const resolvedUser = this.client.users.resolveId(user ?? options2);
-        if (resolvedUser) return this._fetchSingle({ user: resolvedUser, cache, force });
-        if (!before && !after && !limit && cache === void 0) {
+        if (resolvedUser) return this._fetchSingle({ user: resolvedUser, cache: cache2, force });
+        if (!before && !after && !limit && cache2 === void 0) {
           throw new DiscordjsError2(ErrorCodes2.FetchBanResolveId);
         }
         return this._fetchMany(options2);
       }
-      async _fetchSingle({ user, cache, force = false }) {
+      async _fetchSingle({ user, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(user);
           if (existing && !existing.partial) return existing;
         }
         const data = await this.client.rest.get(Routes2.guildBan(this.guild.id, user));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
-      async _fetchMany({ cache, ...apiOptions } = {}) {
+      async _fetchMany({ cache: cache2, ...apiOptions } = {}) {
         const data = await this.client.rest.get(Routes2.guildBans(this.guild.id), {
           query: makeURLSearchParams2(apiOptions)
         });
-        return data.reduce((col, ban) => col.set(ban.user.id, this._add(ban, cache)), new Collection2());
+        return data.reduce((col, ban) => col.set(ban.user.id, this._add(ban, cache2)), new Collection2());
       }
       /**
        * Options used to ban a user from a guild.
@@ -68964,7 +68964,7 @@ var require_GuildChannelManager = __commonJS({
        *   .then(channel => console.log(`The channel name is: ${channel.name}`))
        *   .catch(console.error);
        */
-      async fetch(id3, { cache = true, force = false } = {}) {
+      async fetch(id3, { cache: cache2 = true, force = false } = {}) {
         if (id3 && !force) {
           const existing = this.cache.get(id3);
           if (existing) return existing;
@@ -68972,11 +68972,11 @@ var require_GuildChannelManager = __commonJS({
         if (id3) {
           const data2 = await this.client.rest.get(Routes2.channel(id3));
           if (this.guild.id !== data2.guild_id) throw new DiscordjsError2(ErrorCodes2.GuildChannelUnowned);
-          return this.client.channels._add(data2, this.guild, { cache });
+          return this.client.channels._add(data2, this.guild, { cache: cache2 });
         }
         const data = await this.client.rest.get(Routes2.guildChannels(this.guild.id));
         const channels = new Collection2();
-        for (const channel of data) channels.set(channel.id, this.client.channels._add(channel, this.guild, { cache }));
+        for (const channel of data) channels.set(channel.id, this.client.channels._add(channel, this.guild, { cache: cache2 }));
         return channels;
       }
       /**
@@ -69048,9 +69048,9 @@ var require_GuildChannelManager = __commonJS({
        *   .then(fetched => console.log(`There are ${fetched.threads.size} threads.`))
        *   .catch(console.error);
        */
-      async fetchActiveThreads(cache = true) {
+      async fetchActiveThreads(cache2 = true) {
         const data = await this.rawFetchGuildActiveThreads();
-        return GuildTextThreadManager._mapThreads(data, this.client, { guild: this.guild, cache });
+        return GuildTextThreadManager._mapThreads(data, this.client, { guild: this.guild, cache: cache2 });
       }
       /**
        * `GET /guilds/{guild.id}/threads/active`
@@ -69096,8 +69096,8 @@ var require_GuildEmojiManager = __commonJS({
         super(guild.client, iterable);
         this.guild = guild;
       }
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.guild] });
       }
       /**
        * Options used for creating an emoji in a guild.
@@ -69163,18 +69163,18 @@ var require_GuildEmojiManager = __commonJS({
        *   .then(emoji => console.log(`The emoji name is: ${emoji.name}`))
        *   .catch(console.error);
        */
-      async fetch(id3, { cache = true, force = false } = {}) {
+      async fetch(id3, { cache: cache2 = true, force = false } = {}) {
         if (id3) {
           if (!force) {
             const existing = this.cache.get(id3);
             if (existing) return existing;
           }
           const emoji2 = await this.client.rest.get(Routes2.guildEmoji(this.guild.id, id3));
-          return this._add(emoji2, cache);
+          return this._add(emoji2, cache2);
         }
         const data = await this.client.rest.get(Routes2.guildEmojis(this.guild.id));
         const emojis = new Collection2();
-        for (const emoji2 of data) emojis.set(emoji2.id, this._add(emoji2, cache));
+        for (const emoji2 of data) emojis.set(emoji2.id, this._add(emoji2, cache2));
         return emojis;
       }
       /**
@@ -69258,8 +69258,8 @@ var require_GuildInviteManager = __commonJS({
        * @type {Collection<string, Invite>}
        * @name GuildInviteManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { id: data.code, extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { id: data.code, extras: [this.guild] });
       }
       /**
        * Data that resolves to give an Invite object. This can be:
@@ -69365,23 +69365,23 @@ var require_GuildInviteManager = __commonJS({
           code: resolveInviteCode2(options2.code)
         });
       }
-      async _fetchSingle({ code, cache, force = false }) {
+      async _fetchSingle({ code, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(code);
           if (existing) return existing;
         }
-        const invites = await this._fetchMany(cache);
+        const invites = await this._fetchMany(cache2);
         const invite = invites.get(code);
         if (!invite) throw new DiscordjsError2(ErrorCodes2.InviteNotFound);
         return invite;
       }
-      async _fetchMany(cache) {
+      async _fetchMany(cache2) {
         const data = await this.client.rest.get(Routes2.guildInvites(this.guild.id));
-        return data.reduce((col, invite) => col.set(invite.code, this._add(invite, cache)), new Collection2());
+        return data.reduce((col, invite) => col.set(invite.code, this._add(invite, cache2)), new Collection2());
       }
-      async _fetchChannelMany(channelId, cache) {
+      async _fetchChannelMany(channelId, cache2) {
         const data = await this.client.rest.get(Routes2.channelInvites(channelId));
-        return data.reduce((col, invite) => col.set(invite.code, this._add(invite, cache)), new Collection2());
+        return data.reduce((col, invite) => col.set(invite.code, this._add(invite, cache2)), new Collection2());
       }
       /**
        * Create an invite to the guild from the provided channel.
@@ -69457,8 +69457,8 @@ var require_GuildMemberManager = __commonJS({
        * @type {Collection<Snowflake, GuildMember>}
        * @name GuildMemberManager#cache
        */
-      _add(data, cache = true) {
-        return super._add(data, cache, { id: data.user.id, extras: [this.guild] });
+      _add(data, cache2 = true) {
+        return super._add(data, cache2, { id: data.user.id, extras: [this.guild] });
       }
       /**
        * Data that resolves to give a GuildMember object. This can be:
@@ -69608,19 +69608,19 @@ var require_GuildMemberManager = __commonJS({
        */
       fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { user: users, limit, withPresences, cache, force } = options2;
+        const { user: users, limit, withPresences, cache: cache2, force } = options2;
         const resolvedUser = this.client.users.resolveId(users ?? options2);
-        if (resolvedUser && !limit && !withPresences) return this._fetchSingle({ user: resolvedUser, cache, force });
+        if (resolvedUser && !limit && !withPresences) return this._fetchSingle({ user: resolvedUser, cache: cache2, force });
         const resolvedUsers = users?.map?.((user) => this.client.users.resolveId(user)) ?? resolvedUser ?? void 0;
         return this._fetchMany({ ...options2, users: resolvedUsers });
       }
-      async _fetchSingle({ user, cache, force = false }) {
+      async _fetchSingle({ user, cache: cache2, force = false }) {
         if (!force) {
           const existing = this.cache.get(user);
           if (existing && !existing.partial) return existing;
         }
         const data = await this.client.rest.get(Routes2.guildMember(this.guild.id, user));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
       async _fetchMany({
         limit = 0,
@@ -69702,11 +69702,11 @@ var require_GuildMemberManager = __commonJS({
        * @param {GuildSearchMembersOptions} options Options for searching members
        * @returns {Promise<Collection<Snowflake, GuildMember>>}
        */
-      async search({ query, limit, cache = true } = {}) {
+      async search({ query, limit, cache: cache2 = true } = {}) {
         const data = await this.client.rest.get(Routes2.guildMembersSearch(this.guild.id), {
           query: makeURLSearchParams2({ query, limit })
         });
-        return data.reduce((col, member) => col.set(member.user.id, this._add(member, cache)), new Collection2());
+        return data.reduce((col, member) => col.set(member.user.id, this._add(member, cache2)), new Collection2());
       }
       /**
        * Options used for listing guild members.
@@ -69720,10 +69720,10 @@ var require_GuildMemberManager = __commonJS({
        * @param {GuildListMembersOptions} [options] Options for listing members
        * @returns {Promise<Collection<Snowflake, GuildMember>>}
        */
-      async list({ after, limit, cache = true } = {}) {
+      async list({ after, limit, cache: cache2 = true } = {}) {
         const query = makeURLSearchParams2({ limit, after });
         const data = await this.client.rest.get(Routes2.guildMembers(this.guild.id), { query });
-        return data.reduce((col, member) => col.set(member.user.id, this._add(member, cache)), new Collection2());
+        return data.reduce((col, member) => col.set(member.user.id, this._add(member, cache2)), new Collection2());
       }
       /**
        * The data for editing a guild member.
@@ -70406,8 +70406,8 @@ var require_GuildSoundboardSoundManager = __commonJS({
        * @type {Collection<Snowflake, SoundboardSound>}
        * @name GuildSoundboardSoundManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.guild], id: data.sound_id });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.guild], id: data.sound_id });
       }
       /**
        * Data that resolves to give a SoundboardSound object. This can be:
@@ -70537,22 +70537,22 @@ var require_GuildSoundboardSoundManager = __commonJS({
       /* eslint-enable max-len */
       async fetch(options2) {
         if (!options2) return this._fetchMany();
-        const { cache, force, soundboardSound } = options2;
+        const { cache: cache2, force, soundboardSound } = options2;
         const resolvedSoundboardSound = this.resolveId(soundboardSound ?? options2);
-        if (resolvedSoundboardSound) return this._fetchSingle({ cache, force, soundboardSound: resolvedSoundboardSound });
-        return this._fetchMany({ cache });
+        if (resolvedSoundboardSound) return this._fetchSingle({ cache: cache2, force, soundboardSound: resolvedSoundboardSound });
+        return this._fetchMany({ cache: cache2 });
       }
-      async _fetchSingle({ cache, force, soundboardSound } = {}) {
+      async _fetchSingle({ cache: cache2, force, soundboardSound } = {}) {
         if (!force) {
           const existing = this.cache.get(soundboardSound);
           if (existing) return existing;
         }
         const data = await this.client.rest.get(Routes2.guildSoundboardSound(this.guild.id, soundboardSound));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
-      async _fetchMany({ cache } = {}) {
+      async _fetchMany({ cache: cache2 } = {}) {
         const data = await this.client.rest.get(Routes2.guildSoundboardSounds(this.guild.id));
-        return data.items.reduce((coll, sound) => coll.set(sound.sound_id, this._add(sound, cache)), new Collection2());
+        return data.items.reduce((coll, sound) => coll.set(sound.sound_id, this._add(sound, cache2)), new Collection2());
       }
     };
     exports2.GuildSoundboardSoundManager = GuildSoundboardSoundManager;
@@ -70579,8 +70579,8 @@ var require_GuildStickerManager = __commonJS({
        * @type {Collection<Snowflake, Sticker>}
        * @name GuildStickerManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.guild] });
       }
       /**
        * Options used to create a guild sticker.
@@ -70689,17 +70689,17 @@ var require_GuildStickerManager = __commonJS({
        *   .then(sticker => console.log(`The sticker name is: ${sticker.name}`))
        *   .catch(console.error);
        */
-      async fetch(id3, { cache = true, force = false } = {}) {
+      async fetch(id3, { cache: cache2 = true, force = false } = {}) {
         if (id3) {
           if (!force) {
             const existing = this.cache.get(id3);
             if (existing) return existing;
           }
           const sticker = await this.client.rest.get(Routes2.guildSticker(this.guild.id, id3));
-          return this._add(sticker, cache);
+          return this._add(sticker, cache2);
         }
         const data = await this.client.rest.get(Routes2.guildStickers(this.guild.id));
-        return new Collection2(data.map((sticker) => [sticker.id, this._add(sticker, cache)]));
+        return new Collection2(data.map((sticker) => [sticker.id, this._add(sticker, cache2)]));
       }
       /**
        * Fetches the user who uploaded this sticker, if this is a guild sticker.
@@ -70922,8 +70922,8 @@ var require_PresenceManager = __commonJS({
        * @type {Collection<Snowflake, Presence>}
        * @name PresenceManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { id: data.user.id });
+      _add(data, cache2) {
+        return super._add(data, cache2, { id: data.user.id });
       }
       /**
        * Data that can be resolved to a Presence object. This can be:
@@ -70993,8 +70993,8 @@ var require_RoleManager = __commonJS({
        * @type {Collection<Snowflake, Role>}
        * @name RoleManager#cache
        */
-      _add(data, cache) {
-        return super._add(data, cache, { extras: [this.guild] });
+      _add(data, cache2) {
+        return super._add(data, cache2, { extras: [this.guild] });
       }
       /**
        * Obtains a role from Discord, or the role cache if they're already available.
@@ -71012,11 +71012,11 @@ var require_RoleManager = __commonJS({
        *   .then(role => console.log(`The role color is: ${role.colors.primaryColor}`))
        *   .catch(console.error);
        */
-      async fetch(id3, { cache = true, force = false } = {}) {
+      async fetch(id3, { cache: cache2 = true, force = false } = {}) {
         if (!id3) {
           const data = await this.client.rest.get(Routes2.guildRoles(this.guild.id));
           const roles2 = new Collection2();
-          for (const role of data) roles2.set(role.id, this._add(role, cache));
+          for (const role of data) roles2.set(role.id, this._add(role, cache2));
           return roles2;
         }
         if (!force) {
@@ -71025,7 +71025,7 @@ var require_RoleManager = __commonJS({
         }
         try {
           const data = await this.client.rest.get(Routes2.guildRole(this.guild.id, id3));
-          return this._add(data, cache);
+          return this._add(data, cache2);
         } catch (error) {
           if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownRole) {
             return null;
@@ -71447,7 +71447,7 @@ var require_StageInstanceManager = __commonJS({
        *  .then(stageInstance => console.log(stageInstance))
        *  .catch(console.error);
        */
-      async fetch(channel, { cache = true, force = false } = {}) {
+      async fetch(channel, { cache: cache2 = true, force = false } = {}) {
         const channelId = this.guild.channels.resolveId(channel);
         if (!channelId) throw new DiscordjsError2(ErrorCodes2.StageChannelResolve);
         if (!force) {
@@ -71455,7 +71455,7 @@ var require_StageInstanceManager = __commonJS({
           if (existing) return existing;
         }
         const data = await this.client.rest.get(Routes2.stageInstance(channelId));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
       /**
        * Options used to edit an existing stage instance.
@@ -71524,11 +71524,11 @@ var require_VoiceStateManager = __commonJS({
        * @type {Collection<Snowflake, VoiceState>}
        * @name VoiceStateManager#cache
        */
-      _add(data, cache = true) {
+      _add(data, cache2 = true) {
         const existing = this.cache.get(data.user_id);
         if (existing) return existing._patch(data);
         const entry = new this.holds(this.guild, data);
-        if (cache) this.cache.set(data.user_id, entry);
+        if (cache2) this.cache.set(data.user_id, entry);
         return entry;
       }
       /**
@@ -71542,14 +71542,14 @@ var require_VoiceStateManager = __commonJS({
        *    .then(console.log)
        *    .catch(console.error);
        */
-      async fetch(member, { cache = true, force = false } = {}) {
+      async fetch(member, { cache: cache2 = true, force = false } = {}) {
         const id3 = member === "@me" ? member : this.guild.members.resolveId(member);
         if (!force) {
           const existing = this.cache.get(id3 === "@me" ? this.client.user.id : id3);
           if (existing) return existing;
         }
         const data = await this.client.rest.get(Routes2.guildVoiceState(this.guild.id, id3));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
     };
     module2.exports = VoiceStateManager;
@@ -73143,14 +73143,14 @@ var require_UserManager = __commonJS({
        * @param {BaseFetchOptions} [options] Additional options for this fetch
        * @returns {Promise<DMChannel>}
        */
-      async createDM(user, { cache = true, force = false } = {}) {
+      async createDM(user, { cache: cache2 = true, force = false } = {}) {
         const id3 = this.resolveId(user);
         if (!force) {
           const dmChannel = this.dmChannel(id3);
           if (dmChannel && !dmChannel.partial) return dmChannel;
         }
         const data = await this.client.rest.post(Routes2.userChannels(), { body: { recipient_id: id3 } });
-        return this.client.channels._add(data, null, { cache });
+        return this.client.channels._add(data, null, { cache: cache2 });
       }
       /**
        * Deletes a {@link DMChannel} (if one exists) between the client and a user. Resolves with the channel if successful.
@@ -73171,14 +73171,14 @@ var require_UserManager = __commonJS({
        * @param {BaseFetchOptions} [options] Additional options for this fetch
        * @returns {Promise<User>}
        */
-      async fetch(user, { cache = true, force = false } = {}) {
+      async fetch(user, { cache: cache2 = true, force = false } = {}) {
         const id3 = this.resolveId(user);
         if (!force) {
           const existing = this.cache.get(id3);
           if (existing && !existing.partial) return existing;
         }
         const data = await this.client.rest.get(Routes2.user(id3));
-        return this._add(data, cache);
+        return this._add(data, cache2);
       }
       /**
        * Fetches a user's flags.
@@ -73851,9 +73851,9 @@ var require_Sweepers = __commonJS({
         let items = 0;
         for (const guild of this.client.guilds.cache.values()) {
           if (!guild.available) continue;
-          const { cache } = guild[key4];
+          const { cache: cache2 } = guild[key4];
           guilds++;
-          items += cache.sweep(filter);
+          items += cache2.sweep(filter);
         }
         if (emit) {
           this.client.emit(Events2.CacheSweep, `Swept ${items} ${outputName ?? key4} in ${guilds} guilds.`);
@@ -80713,6 +80713,19 @@ var BOT_COMMAND_MODULES = {
   funkfreigabe: "communication"
 };
 var commandsForServer = (all, disabledModules) => all.filter((c) => !disabledModules.includes(BOT_COMMAND_MODULES[c.name] ?? "core"));
+var PREMIUM_EXTRAS = [
+  { key: "ai_review", name: "KI-Bewerbungspr\xFCfung", description: "Automatische und manuelle KI-Einsch\xE4tzung von Bewerbungen (Gemini, Groq \u2026)" },
+  { key: "limits", name: "H\xF6here Grenzen", description: "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium" },
+  { key: "branding", name: "Eigenes Branding", description: "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup \u2192 Branding)" },
+  { key: "bot_profile", name: "Bot-Profil je Server", description: "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)" },
+  { key: "server_backup", name: "Server-Sicherungen", description: "Bot-Einstellungen sichern und wiederherstellen (/backup)" },
+  { key: "no_footer", name: "Ohne Werbe-Hinweis", description: "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium" }
+];
+var PREMIUM_EXTRA_KEYS = PREMIUM_EXTRAS.map((e) => e.key);
+var premiumExtraName = (k) => PREMIUM_EXTRAS.find((e) => e.key === k)?.name ?? k;
+var DEFAULT_FREE_LIMITS = { ticketPanels: 1, ticketCategories: 10, mbTemplates: 10 };
+var PREMIUM_FOOTER = "Gratis-Version \xB7 mit Premium ohne diesen Hinweis \xB7 /premium";
+var DEFAULT_PREMIUM_CONFIG = { enabled: false, modules: [], info: null, link: null, remindDays: 7, extras: [...PREMIUM_EXTRA_KEYS], freeLimits: { ...DEFAULT_FREE_LIMITS } };
 var PREMIUM_ELIGIBLE_MODULES = MODULES.filter((m) => !m.system && !m.off).map((m) => m.key);
 var sf3 = external_exports.string().regex(/^\d{15,25}$/, "Discord-ID (15\u201325 Ziffern)");
 var color2 = external_exports.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -81730,11 +81743,11 @@ function createStaffLists(client2, api2, log = console.log) {
 var CHUNK = 500;
 var TARGET_TTL_MS = 6e4;
 function createRadioRoleSync(api2, source, log = console.log) {
-  let cache = null;
+  let cache2 = null;
   async function targets(force = false) {
-    if (!force && cache && Date.now() - cache.at < TARGET_TTL_MS) return cache.t;
+    if (!force && cache2 && Date.now() - cache2.at < TARGET_TTL_MS) return cache2.t;
     const t2 = await api2.service("GET", "/bot/radio-whitelist/sync-targets");
-    cache = { at: Date.now(), t: t2 };
+    cache2 = { at: Date.now(), t: t2 };
     return t2;
   }
   const post = (guildId, members, full2) => api2.service("POST", "/bot/radio-whitelist/roles", { guildId, full: full2, members });
@@ -81747,7 +81760,7 @@ function createRadioRoleSync(api2, source, log = console.log) {
     if (!relevant) return false;
     if (before && roleIds && t2.roleIds.every((r) => before.includes(r) === roleIds.includes(r)) && listed) return false;
     await post(guildId, [{ discordId, name, roleIds }], false);
-    cache = null;
+    cache2 = null;
     return true;
   }
   async function full(guildIdHint) {
@@ -81767,7 +81780,7 @@ function createRadioRoleSync(api2, source, log = console.log) {
       failed += r.failed ?? 0;
       if (!list4.length) break;
     }
-    cache = null;
+    cache2 = null;
     if (changed || failed) log(`radio whitelist role sync: ${list4.length} checked, ${changed} changed, ${failed} failed`);
     return { checked: list4.length, changed, failed };
   }
@@ -85362,6 +85375,46 @@ var LOCAL_COMMAND_MODULES = { pruefung: "personnel" };
 var moduleOfCommand = (name) => BOT_COMMAND_MODULES[name] ?? LOCAL_COMMAND_MODULES[name] ?? "core";
 var visibleCommands = (all, disabled) => all.filter((c) => !disabled.includes(moduleOfCommand(c.name)));
 
+// apps/bot/src/premium-state.ts
+var TTL = 6e4;
+var cache = /* @__PURE__ */ new Map();
+function setPremiumBlocked(guildId, blocked) {
+  cache.set(guildId, { at: Date.now(), blocked: new Set(blocked ?? []) });
+}
+async function premiumBlocked(api2, guildId) {
+  if (!guildId) return /* @__PURE__ */ new Set();
+  const hit = cache.get(guildId);
+  if (hit && Date.now() - hit.at < TTL) return hit.blocked;
+  try {
+    const r = await api2.service("GET", `/bot/servers/${guildId}/modules`);
+    setPremiumBlocked(guildId, r?.premiumBlocked);
+  } catch {
+    return hit?.blocked ?? /* @__PURE__ */ new Set();
+  }
+  return cache.get(guildId).blocked;
+}
+async function requirePremium(api2, guildId, extra) {
+  if (!(await premiumBlocked(api2, guildId)).has(extra)) return null;
+  return errorReply(`**${premiumExtraName(extra)}** gibt es nur mit Premium. Status und Freischalten: \`/premium status\` bzw. \`/premium einloesen\`.`);
+}
+function displayConfig(cfg2, blocked) {
+  if (!cfg2 || !blocked.has("branding")) return cfg2;
+  return { ...cfg2, branding: { ...cfg2.branding, serverName: null, displayName: null, logoUrl: null, bannerUrl: null, applyToAll: false }, colors: { ...cfg2.colors, primary: "#3b82f6", success: "#22c55e", warning: "#f59e0b", danger: "#ef4444" } };
+}
+function withPremiumFooter(r, blocked) {
+  if (!blocked.has("no_footer") || r.modal) return r;
+  if (r.embeds?.length) {
+    const embeds = [...r.embeds];
+    const last = embeds[embeds.length - 1];
+    if (last.footer?.includes(PREMIUM_FOOTER)) return r;
+    embeds[embeds.length - 1] = { ...last, footer: last.footer ? `${last.footer} \xB7 ${PREMIUM_FOOTER}`.slice(0, 2048) : PREMIUM_FOOTER };
+    return { ...r, embeds };
+  }
+  if (r.content && !r.content.includes(PREMIUM_FOOTER) && r.content.length < 1900) return { ...r, content: `${r.content}
+-# ${PREMIUM_FOOTER}` };
+  return r;
+}
+
 // apps/bot/src/commands/setup.ts
 var STEPS = [
   { key: "general", label: "Allgemein", emoji: "\u{1F3F7}\uFE0F" },
@@ -85553,8 +85606,13 @@ var SETUP_INTERACTION = {
     try {
       const cfg2 = await cfgOf(c);
       switch (action) {
-        case "modal":
+        case "modal": {
+          if (arg === "general" || arg === "colors") {
+            const p = await requirePremium(c.api, c.guildId, "branding");
+            if (p) return p;
+          }
           return arg === "general" || arg === "colors" || arg === "welcome" ? modal2(cfg2, arg) : errorReply("Unbekannter Schritt.");
+        }
         case "page":
           if (arg === "channels") return channelsPanel(cfg2);
           if (arg === "roles") return rolesPanel(cfg2);
@@ -85744,6 +85802,8 @@ var BACKUP_COMMANDS = [{
     const denied = await guard(c, `backup ${sub}`);
     if (denied) return denied;
     if (!c.runtime || !c.guildId) return errorReply("Sicherungen sind gerade nicht verf\xFCgbar.");
+    const prem = await requirePremium(c.api, c.guildId, "server_backup");
+    if (prem) return prem;
     try {
       if (sub === "erstellen") return await create(c);
       if (sub === "wiederherstellen") return await chooser(c);
@@ -85762,6 +85822,8 @@ var BACKUP_INTERACTION = {
     const [action, token] = c.args;
     const denied = await guard(c, `bak:${action ?? ""}`);
     if (denied) return denied;
+    const prem = await requirePremium(c.api, c.guildId, "server_backup");
+    if (prem) return prem;
     if (!c.runtime || !c.guildId) return errorReply("Sicherungen sind gerade nicht verf\xFCgbar.");
     const rt = c.runtime;
     try {
@@ -85816,7 +85878,7 @@ var gapText = (text2) => {
   return text2.replace(/\{\{[^{}]*\}\}/g, () => `\uFF3BL\xFCcke ${++n}\uFF3D`);
 };
 async function cfgOf2(c) {
-  return c.guildId && c.runtime ? c.runtime.guildConfig.get(c.guildId).catch(() => null) : null;
+  return c.guildId && c.runtime ? displayConfig(await c.runtime.guildConfig.get(c.guildId).catch(() => null), await premiumBlocked(c.api, c.guildId)) : null;
 }
 var b = (cfg2, e, tone = "primary") => brand(cfg2, e, tone);
 function criteriaText(q2) {
@@ -87037,6 +87099,10 @@ var BOT_PROFILE_COMMANDS = [{
     const scope = c.opts.bereich === "global" ? "global" : "server";
     const blocked = await scopeAllowed(c, scope, p);
     if (blocked) return blocked;
+    if (scope === "server" && (sub === "name" || sub === "avatar")) {
+      const prem = await requirePremium(c.api, c.guildId, "bot_profile");
+      if (prem) return prem;
+    }
     if (sub === "name") return setName(c, p, scope);
     if (sub === "avatar") return setAvatar(c, p, scope);
     if (sub === "status") return setStatus(c, p);
@@ -87068,6 +87134,10 @@ function premiumStatusReply(s) {
       name: "Premium-Module",
       value: s.modules.map((m) => `${s.active || !s.enforced ? "\u2705" : "\u{1F512}"} ${m.name}`).join("\n").slice(0, 1024)
     });
+  }
+  if (s.extras?.length) {
+    fields.push({ name: "Nur mit Premium", value: s.extras.map((x) => `${x.locked ? "\u{1F512}" : "\u2705"} ${x.name}`).join("\n").slice(0, 1024) });
+    if (!s.active && s.enforced && s.freeLimits?.length) fields.push({ name: "Grenzen ohne Premium", value: s.freeLimits.map((l) => `${l.label}: h\xF6chstens ${l.max}`).join("\n").slice(0, 1024) });
   }
   if (!s.enforced) fields.push({ name: "Hinweis", value: "Zurzeit sind alle Module auch ohne Premium freigeschaltet." });
   if (!s.active && (s.info || s.link)) fields.push({ name: "Premium bekommen", value: [s.info, s.link].filter(Boolean).join("\n").slice(0, 1024) });
@@ -87864,12 +87934,12 @@ function welcomeEmbed(def, m, now = Date.now(), bannerFile) {
   return { title: title || "\u200B", ...description ? { description } : {}, color: hexColor(def.color), ...def.showAvatar && m.avatar ? { thumbnail: m.avatar } : {}, ...image ? { image } : {} };
 }
 function createWelcome(api2, actions, log = console.error, local) {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   const config = async (guildId) => {
-    const hit = cache.get(guildId);
+    const hit = cache2.get(guildId);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.cfg;
     const cfg2 = await api2.service("GET", `/bot/welcome?guildId=${guildId}`);
-    cache.set(guildId, { at: Date.now(), cfg: cfg2 });
+    cache2.set(guildId, { at: Date.now(), cfg: cfg2 });
     return cfg2;
   };
   const step = (label2, p) => p.catch((e) => log(`${label2} failed: ${e instanceof Error ? e.message : e}`));
@@ -87924,7 +87994,7 @@ function createWelcome(api2, actions, log = console.error, local) {
     },
     /** Test aus dem Dashboard: Nachricht bzw. DM wie beim echten Beitritt/Austritt – auch wenn sie ausgeschaltet ist, ohne Rollen/Aktionen. */
     async test(kind2, m) {
-      cache.delete(m.guildId);
+      cache2.delete(m.guildId);
       const cfg2 = await config(m.guildId);
       if (kind2 === "dm") {
         await actions.dm(m.id, renderWelcomeText(cfg2.dm.message, m).slice(0, 2e3));
@@ -87935,7 +88005,7 @@ function createWelcome(api2, actions, log = console.error, local) {
     },
     /** Nach dem Speichern im Dashboard nicht 30 s warten müssen (Tests). */
     clear() {
-      cache.clear();
+      cache2.clear();
     }
   };
 }
@@ -88079,12 +88149,12 @@ async function restoreGuild(guild, data, parts) {
 // apps/bot/src/verify.ts
 var CACHE_MS2 = 3e4;
 function createVerify(api2, ops, log = console.error) {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   const config = async (guildId) => {
-    const hit = cache.get(guildId);
+    const hit = cache2.get(guildId);
     if (hit && Date.now() - hit.at < CACHE_MS2) return hit.cfg;
     const cfg2 = await api2.service("GET", `/bot/verify/config?guildId=${guildId}`);
-    cache.set(guildId, { at: Date.now(), cfg: cfg2 });
+    cache2.set(guildId, { at: Date.now(), cfg: cfg2 });
     return cfg2;
   };
   const sync = async (guildId, userId, discordName) => {
@@ -88119,7 +88189,7 @@ function createVerify(api2, ops, log = console.error) {
       }
     },
     clear() {
-      cache.clear();
+      cache2.clear();
     }
   };
 }
@@ -88620,7 +88690,7 @@ var welcome = createWelcome(api, {
     const ids = roleIds.filter((r) => guild.roles.cache.has(r));
     if (ids.length) await (await guild.members.fetch(userId)).roles.add(ids, "EN Polizei: Willkommen");
   }
-}, console.error, async (guildId, kind2) => setupWelcome(await guildConfig.get(guildId), kind2));
+}, console.error, async (guildId, kind2) => setupWelcome(displayConfig(await guildConfig.get(guildId), await premiumBlocked(api, guildId)), kind2));
 async function applyVerify(guildId, userId, a) {
   const guild = await client.guilds.fetch(guildId);
   const member = await guild.members.fetch(userId);
@@ -89003,7 +89073,9 @@ async function safeRun(label2, fn) {
     return mapError(e);
   }
   const g = guildScope.getStore();
-  return g ? brandReply(r, await guildConfig.get(g).catch(() => null)) : r;
+  if (!g) return r;
+  const blocked = await premiumBlocked(api, g);
+  return withPremiumFooter(brandReply(r, displayConfig(await guildConfig.get(g).catch(() => null), blocked)), blocked);
 }
 async function handleCommand(i) {
   const def = byName(i.commandName);
@@ -89196,6 +89268,7 @@ function wireReady(client0) {
     const registered = /* @__PURE__ */ new Map();
     const register = async (g, name, quiet = false) => {
       const mods = await api.service("GET", `/bot/servers/${g}/modules`).catch(() => null);
+      if (mods) setPremiumBlocked(g, mods.premiumBlocked);
       const botOff = (await guildConfig.get(g).catch(() => null))?.modules.disabled ?? [];
       const list4 = visibleCommands(mods ? json.filter((j) => commandsForServer([{ name: j.name }], mods.disabled).length) : json, botOff);
       const sig = list4.map((j) => j.name).sort().join(",");

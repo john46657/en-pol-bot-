@@ -30,6 +30,8 @@ const configBody = zod_1.z.object({
     info: zod_1.z.string().trim().max(shared_1.PREMIUM_INFO_MAX).nullable().optional().transform((v) => v || null),
     link: zod_1.z.string().trim().max(300).regex(/^https:\/\//, 'Nur https-Links.').nullable().optional().or(zod_1.z.literal('')).transform((v) => v || null),
     remindDays: zod_1.z.number().int().min(0).max(60),
+    extras: zod_1.z.array(zod_1.z.string().refine((e) => shared_1.PREMIUM_EXTRA_KEYS.includes(e), 'Unbekanntes Extra.')).max(20).transform((a) => a).optional(),
+    freeLimits: zod_1.z.object({ ticketPanels: zod_1.z.number().int().min(0).max(1000), ticketCategories: zod_1.z.number().int().min(0).max(1000), mbTemplates: zod_1.z.number().int().min(0).max(1000) }).strict().optional(),
 }).strict();
 const grantBody = zod_1.z.object({ days, note }).strict();
 const codesBody = zod_1.z.object({

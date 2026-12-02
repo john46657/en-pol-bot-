@@ -12,6 +12,7 @@ import { aiConfig, aiKeyHint, AiProviderError, createAiProvider, type AiConfig }
 import { NotifyService } from '../../notifications/notify.service';
 import { DiscordService } from '../../discord/discord.service';
 import { applicationEvents, type SubmittedApplication } from '../../common/application-events';
+import { AuthorizationService } from '../../authz/authorization.service';
 
 export type AiReviewKind = 'POLICE' | 'QUALIFICATION';
 const SETTINGS_KEY = 'applications.aiReview';
@@ -50,7 +51,7 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
   private retryTimer: NodeJS.Timeout | null = null;
   private offEvents: (() => void) | null = null;
 
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly apps: ApplicationsService, private readonly notify: NotifyService, private readonly discord: DiscordService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly apps: ApplicationsService, private readonly notify: NotifyService, private readonly discord: DiscordService, private readonly authz: AuthorizationService) {}
 
   onModuleDestroy() {
     this.offEvents?.();
@@ -99,6 +100,7 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
   private async autoStart(a: SubmittedApplication) {
     const s = await this.settings(a.guildId);
     if (!s.enabled || !s.auto) return; // je Server ausgeschaltet → still überspringen
+    if ((await this.authz.premiumBlockedExtras(a.guildId)).has('ai_review')) return; // Premium-Extra ohne Premium → still überspringen
     try {
       await this.start({ userId: null, name: 'Automatik' }, a.kind, a.id, { via: 'AUTO', target: { channelKey: a.channelKey, channelId: a.channelId ?? null } });
     } catch (e) {
@@ -138,7 +140,7 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
     const since = new Date(Date.now() - 86_400_000);
     const used = await this.prisma.applicationAiReview.count({ where: { createdAt: { gte: since } } });
     const last = await this.prisma.applicationAiReview.findFirst({ where: { status: { in: ['DONE', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, select: { status: true, error: true, finishedAt: true } });
-    return { configured: !!createAiProvider(c), enabled: s.enabled, auto: s.auto, provider: c.provider, providerLabel: AI_PROVIDER_LABEL[c.provider], keyEnv: aiKeyHint(c), model: c.model, dailyLimit: c.dailyLimit, usedToday: used, maxConcurrent: c.maxConcurrent, maxInputChars: c.maxInputChars, timeoutMs: c.timeoutMs, running: this.active, queued: this.queue.length, last: last ? { ok: last.status === 'DONE', error: last.error, at: last.finishedAt?.toISOString() ?? null } : null };
+    return { premiumRequired: !!(await this.premiumReason(guildId)), configured: !!createAiProvider(c), enabled: s.enabled, auto: s.auto, provider: c.provider, providerLabel: AI_PROVIDER_LABEL[c.provider], keyEnv: aiKeyHint(c), model: c.model, dailyLimit: c.dailyLimit, usedToday: used, maxConcurrent: c.maxConcurrent, maxInputChars: c.maxInputChars, timeoutMs: c.timeoutMs, running: this.active, queued: this.queue.length, last: last ? { ok: last.status === 'DONE', error: last.error, at: last.finishedAt?.toISOString() ?? null } : null };
   }
 
   // ───────────── Bewerbung laden (vorhandene Daten, nichts wird verändert) ─────────────
@@ -167,6 +169,11 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
   /** Eine Analyse gilt als „hängend“, wenn sie länger läuft, als Zeitlimit × Versuche erlauben (z. B. anderer Prozess abgestürzt). */
   private hung(r: Row) { const c = this.cfg(); return r.status === 'RUNNING' && Date.now() - r.createdAt.getTime() > c.timeoutMs * (c.maxRetries + 1) + 60_000; }
 
+  /** Premium-Extra „KI-Bewerbungsprüfung“ fehlt diesem Server? → Hinweistext. */
+  private async premiumReason(guildId: string | null): Promise<string | null> {
+    return (await this.authz.premiumBlockedExtras(guildId)).has('ai_review') ? 'Die KI-Bewerbungsprüfung gibt es nur mit Premium. Ein Server-Administrator kann Premium mit einem Code freischalten.' : null;
+  }
+
   private unavailable(c: AiConfig, s: AiReviewSettings): string | null {
     if (!createAiProvider(c)) return `Die KI-Prüfung ist nicht eingerichtet: Auf dem Server ist kein KI-Anbieter hinterlegt (z. B. ${aiKeyHint(c)}).`;
     if (!s.enabled) return 'Die KI-Prüfung ist für diesen Server ausgeschaltet (Bewerbungen → Einrichtung → KI-Prüfung).';
@@ -179,7 +186,7 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
     const s = await this.settings(app.guildId);
     const rows = await this.prisma.applicationAiReview.findMany({ where: { kind, applicationId: id }, orderBy: { createdAt: 'desc' }, take: 20 });
     const latest = rows[0] ?? null, lastDone = rows.find((r) => r.status === 'DONE') ?? null;
-    const reason = this.unavailable(this.cfg(), s);
+    const reason = (await this.premiumReason(app.guildId)) ?? this.unavailable(this.cfg(), s);
     return { number: app.number, dashboardUrl: webUrl(`/applications?q=${encodeURIComponent(app.number)}`), available: !reason, reason, review: this.view(latest && this.hung(latest) ? { ...latest, status: 'FAILED', error: 'Analyse wurde nicht abgeschlossen. Bitte erneut starten.' } : latest), lastDone: this.view(lastDone), stale: !!lastDone && lastDone.inputHash !== this.hash(app, s) };
   }
 
@@ -198,6 +205,7 @@ export class AiReviewService implements OnModuleInit, OnModuleDestroy {
       const c = this.cfg();
       const app = await this.load(kind, id);
       const s = await this.settings(app.guildId);
+      await this.authz.assertPremiumExtra(app.guildId, 'ai_review');
       const reason = this.unavailable(c, s);
       if (reason) throw new AppError('CAPABILITY_UNAVAILABLE', reason);
       const hash = this.hash(app, s);

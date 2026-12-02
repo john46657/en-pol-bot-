@@ -15,6 +15,8 @@ const shared_1 = require("@enrp/shared");
 const prisma_service_1 = require("../prisma/prisma.service");
 const audit_service_1 = require("../audit/audit.service");
 const errors_1 = require("../common/errors");
+const authorization_service_1 = require("../authz/authorization.service");
+const guild_context_1 = require("../common/guild-context");
 const config_schemas_1 = require("./config.schemas");
 const SETTINGS_KEY = 'tickets.settings';
 const json = (v) => v;
@@ -29,9 +31,20 @@ function omit(o, keys) {
 let TicketConfigService = class TicketConfigService {
     prisma;
     audit;
-    constructor(prisma, audit) {
+    authz;
+    constructor(prisma, audit, authz) {
         this.prisma = prisma;
         this.audit = audit;
+        this.authz = authz;
+    }
+    /** Premium-Grenze (ohne Premium nur begrenzt viele Panels/Ticket-Arten je Server). */
+    async premiumLimit(kind) {
+        const g = (0, guild_context_1.currentGuild)();
+        if (!g)
+            return;
+        const where = { OR: [{ guildId: g }, { guildId: null }] };
+        const n = kind === 'ticketPanels' ? await this.prisma.ticketPanel.count({ where }) : await this.prisma.ticketCategory.count({ where: { ...where, archivedAt: null } });
+        await this.authz.assertPremiumLimit(g, kind, n);
     }
     record(actor, action, entityType, entityId, after) {
         return this.audit.record(actor, { action: `ticket.config.${action}`, module: 'tickets', entityType, entityId, after });
@@ -70,6 +83,8 @@ let TicketConfigService = class TicketConfigService {
     // ---- Kategorien ----
     async saveCategory(actor, id, d) {
         await this.checkRefs(d.defaultPriorityId, d.escalationPriorityId);
+        if (!id)
+            await this.premiumLimit('ticketCategories');
         if (d.departmentId && !(await this.prisma.ticketDepartment.count({ where: { id: d.departmentId } })))
             throw new errors_1.AppError('VALIDATION_FAILED', 'Unbekannte Abteilung.');
         const data = { ...d, questions: json(d.questions), closeForm: json(d.closeForm), ratingForm: json(d.ratingForm), buttons: json(d.buttons.length ? d.buttons : (0, shared_1.defaultTicketButtons)()) };
@@ -119,6 +134,7 @@ let TicketConfigService = class TicketConfigService {
         await this.record(actor, 'department.delete', 'TicketDepartment', id);
     }
     async duplicateCategory(actor, id) {
+        await this.premiumLimit('ticketCategories');
         const rest = omit(await this.prisma.ticketCategory.findUniqueOrThrow({ where: { id } }).catch(() => { throw new errors_1.AppError('NOT_FOUND', 'Ticket-Art nicht gefunden.'); }), ['id', 'createdAt', 'updatedAt']);
         const c = await this.prisma.ticketCategory.create({ data: { ...rest, name: `${rest.name} (Kopie)`, questions: json(rest.questions), closeForm: json(rest.closeForm), ratingForm: json(rest.ratingForm), buttons: json(rest.buttons) } });
         await this.record(actor, 'category.duplicate', 'TicketCategory', c.id, { from: id });
@@ -138,6 +154,8 @@ let TicketConfigService = class TicketConfigService {
     }
     // ---- Panels ----
     async savePanel(actor, id, d) {
+        if (!id)
+            await this.premiumLimit('ticketPanels');
         if (d.categoryIds.length && (await this.prisma.ticketCategory.count({ where: { id: { in: d.categoryIds } } })) !== new Set(d.categoryIds).size)
             throw new errors_1.AppError('VALIDATION_FAILED', 'Das Panel enthält eine unbekannte Ticket-Art.');
         const data = { ...d, automation: json(d.automation) };
@@ -150,6 +168,7 @@ let TicketConfigService = class TicketConfigService {
         return p;
     }
     async duplicatePanel(actor, id) {
+        await this.premiumLimit('ticketPanels');
         const rest = omit(await this.prisma.ticketPanel.findUniqueOrThrow({ where: { id } }).catch(() => { throw new errors_1.AppError('NOT_FOUND', 'Panel nicht gefunden.'); }), ['id', 'createdAt', 'updatedAt', 'messageId', 'messageChannelId']);
         const p = await this.prisma.ticketPanel.create({ data: { ...rest, name: `${rest.name} (Kopie)`, automation: json(rest.automation), publishedAt: null, publishError: null } });
         await this.record(actor, 'panel.duplicate', 'TicketPanel', p.id, { from: id });
@@ -232,6 +251,6 @@ let TicketConfigService = class TicketConfigService {
 exports.TicketConfigService = TicketConfigService;
 exports.TicketConfigService = TicketConfigService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService, authorization_service_1.AuthorizationService])
 ], TicketConfigService);
 //# sourceMappingURL=config.service.js.map

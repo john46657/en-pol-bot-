@@ -35,6 +35,7 @@ import { GuildConfigStore, TOGGLE_MODULES, apiKeyValue, setupWelcome } from './g
 import { BotBackupService, defaultBackupDir, fsBackupFiles, insideProduction } from './bot-backup';
 import { authorize, type AccessDeps, type MemberAccess } from './access';
 import { brandReply, moduleOfCommand, visibleCommands } from './branding';
+import { displayConfig, premiumBlocked, setPremiumBlocked, withPremiumFooter } from './premium-state';
 import type { GuildSnapshot } from './diagnostics';
 import { installLogRedaction, redact, registerSecrets } from './safety';
 import { cooldownText, createCooldowns } from './cooldown';
@@ -225,7 +226,7 @@ const welcome = createWelcome(api, {
     const ids = roleIds.filter((r) => guild.roles.cache.has(r));
     if (ids.length) await (await guild.members.fetch(userId)).roles.add(ids, 'EN Polizei: Willkommen');
   },
-}, console.error, async (guildId, kind) => setupWelcome(await guildConfig.get(guildId), kind));
+}, console.error, async (guildId, kind) => setupWelcome(displayConfig(await guildConfig.get(guildId), await premiumBlocked(api, guildId)), kind));
 /** Roblox-Verifizierung: Rollen und Nickname setzen (nur was nötig ist); liefert verständliche Hinweise, was nicht ging. */
 async function applyVerify(guildId: string, userId: string, a: VerifyActions): Promise<string[]> {
   const guild = await client.guilds.fetch(guildId);
@@ -557,7 +558,10 @@ async function safeRun(label: string, fn: () => Promise<Reply>): Promise<Reply> 
   }
   // „Farben auf alle Bot-Antworten anwenden“ (/setup)
   const g = guildScope.getStore();
-  return g ? brandReply(r, await guildConfig.get(g).catch(() => null)) : r;
+  if (!g) return r;
+  // Premium: ohne „Eigenes Branding“ Standardfarben, ohne „Ohne Werbe-Hinweis“ kurzer Hinweis unter der Antwort
+  const blocked = await premiumBlocked(api, g);
+  return withPremiumFooter(brandReply(r, displayConfig(await guildConfig.get(g).catch(() => null), blocked)), blocked);
 }
 
 async function handleCommand(i: ChatInputCommandInteraction) {
@@ -761,7 +765,8 @@ function wireReady(client0: Client) {
   // Je Server nur Befehle der dort aktivierten Module (Komfort – die API prüft Modul und Rechte bei JEDER Ausführung erneut)
   const registered = new Map<string, string>();
   const register = async (g: string, name?: string, quiet = false) => {
-    const mods = await api.service<{ disabled: string[] }>('GET', `/bot/servers/${g}/modules`).catch(() => null);
+    const mods = await api.service<{ disabled: string[]; premiumBlocked?: string[] }>('GET', `/bot/servers/${g}/modules`).catch(() => null);
+    if (mods) setPremiumBlocked(g, mods.premiumBlocked);
     // zusätzlich im Bot ausgeblendete Module (/setup → Module); nur ausgeblendet, Daten bleiben
     const botOff = (await guildConfig.get(g).catch(() => null))?.modules.disabled ?? [];
     const list = visibleCommands(mods ? json.filter((j) => commandsForServer([{ name: j.name }], mods.disabled).length) : json, botOff);

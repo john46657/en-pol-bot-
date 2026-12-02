@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ALL_PERMISSIONS, moduleOfPermission, OFF_MODULES, parsePremiumConfig, premiumLockedModules, resolvePermission, type PermissionKey } from '@enrp/shared';
+import { ALL_PERMISSIONS, moduleOfPermission, OFF_MODULES, parsePremiumConfig, PREMIUM_LIMIT_LABEL, premiumBlockedExtras, premiumExtraName, premiumLockedModules, resolvePermission, type PremiumConfig, type PremiumExtraKey, type PremiumFreeLimits, type PermissionKey } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
@@ -40,7 +40,7 @@ export const PREMIUM_CONFIG_KEY = 'premium.config';
 @Injectable()
 export class AuthorizationService {
   private servers = new Map<string, { at: number; row: ServerRow | null }>();
-  private modules = new Map<string, { at: number; disabled: Set<string>; premium: Set<string>; manual: Set<string> }>();
+  private modules = new Map<string, { at: number; disabled: Set<string>; premium: Set<string>; manual: Set<string>; extras: Set<PremiumExtraKey>; config: PremiumConfig }>();
   private deniedLog = new Map<string, number>();
   constructor(private readonly prisma: PrismaService, private readonly perms: PermissionService, private readonly audit: AuditService) {}
 
@@ -65,6 +65,29 @@ export class AuthorizationService {
     return (await this.moduleState(serverId)).premium;
   }
 
+  /** Premium-Extras, die diesem Server (Guild-ID) fehlen. Unbekannter Server/„Alle Server“: keine. */
+  async premiumBlockedExtras(guildId: string | null): Promise<Set<PremiumExtraKey>> {
+    const server = guildId ? await this.server(guildId) : null;
+    return server ? (await this.moduleState(server.id)).extras : new Set();
+  }
+
+  /** Extra nur mit Premium: wirft `PERMISSION_DENIED` (Begründung PREMIUM_REQUIRED), wenn es dem Server fehlt. */
+  async assertPremiumExtra(guildId: string | null, extra: PremiumExtraKey) {
+    if ((await this.premiumBlockedExtras(guildId)).has(extra)) {
+      throw new AppError('PERMISSION_DENIED', `„${premiumExtraName(extra)}“ gibt es nur mit Premium. Ein Server-Administrator kann Premium mit einem Code freischalten (Dashboard oder \`/premium einloesen\`).`, { reason: 'PREMIUM_REQUIRED', extra });
+    }
+  }
+
+  /** Grenze für Server ohne Premium (Extra `limits`): `current` = vorhandene Anzahl VOR dem Anlegen. */
+  async assertPremiumLimit(guildId: string | null, key: keyof PremiumFreeLimits, current: number) {
+    const server = guildId ? await this.server(guildId) : null;
+    if (!server) return;
+    const st = await this.moduleState(server.id);
+    if (!st.extras.has('limits')) return;
+    const max = st.config.freeLimits[key];
+    if (current >= max) throw new AppError('PERMISSION_DENIED', `Ohne Premium sind höchstens ${max} ${PREMIUM_LIMIT_LABEL[key]} möglich. Mit Premium gibt es keine Grenze – ein Server-Administrator kann Premium mit einem Code freischalten.`, { reason: 'PREMIUM_REQUIRED', limit: key, max });
+  }
+
   private async moduleState(serverId: string) {
     const c = this.modules.get(serverId);
     if (c && Date.now() - c.at < TTL) return c;
@@ -73,9 +96,10 @@ export class AuthorizationService {
       this.prisma.systemSetting.findUnique({ where: { key: PREMIUM_CONFIG_KEY } }),
       this.prisma.serverPremium.findUnique({ where: { serverId }, select: { expiresAt: true } }),
     ]);
-    const premium = new Set(premiumLockedModules(parsePremiumConfig(cfg?.value), grant));
+    const config = parsePremiumConfig(cfg?.value);
+    const premium = new Set(premiumLockedModules(config, grant));
     const manual = new Set([...rows.map((r) => r.moduleKey), ...OFF_MODULES]);
-    const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual };
+    const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual, extras: new Set(premiumBlockedExtras(config, grant)), config };
     this.modules.set(serverId, state);
     return state;
   }

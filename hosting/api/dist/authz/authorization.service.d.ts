@@ -1,4 +1,4 @@
-import { type PermissionKey } from '@enrp/shared';
+import { type PremiumExtraKey, type PremiumFreeLimits, type PermissionKey } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
@@ -46,6 +46,12 @@ export declare class AuthorizationService {
     disabledModules(serverId: string): Promise<Set<string>>;
     /** Module, die auf diesem Server NUR wegen fehlendem Premium gesperrt sind (Teilmenge von `disabledModules`). */
     premiumLocked(serverId: string): Promise<Set<string>>;
+    /** Premium-Extras, die diesem Server (Guild-ID) fehlen. Unbekannter Server/„Alle Server“: keine. */
+    premiumBlockedExtras(guildId: string | null): Promise<Set<PremiumExtraKey>>;
+    /** Extra nur mit Premium: wirft `PERMISSION_DENIED` (Begründung PREMIUM_REQUIRED), wenn es dem Server fehlt. */
+    assertPremiumExtra(guildId: string | null, extra: PremiumExtraKey): Promise<void>;
+    /** Grenze für Server ohne Premium (Extra `limits`): `current` = vorhandene Anzahl VOR dem Anlegen. */
+    assertPremiumLimit(guildId: string | null, key: keyof PremiumFreeLimits, current: number): Promise<void>;
     private moduleState;
     isMember(userId: string, serverId: string): Promise<boolean>;
     /** Server-/Mitgliedschafts-/Modulprüfung ohne Berechtigung (für Listen effektiver Rechte und eigene Prüfungen). */

@@ -16,6 +16,11 @@ function premiumStatusReply(s) {
             value: s.modules.map((m) => `${s.active || !s.enforced ? '✅' : '🔒'} ${m.name}`).join('\n').slice(0, 1024),
         });
     }
+    if (s.extras?.length) {
+        fields.push({ name: 'Nur mit Premium', value: s.extras.map((x) => `${x.locked ? '🔒' : '✅'} ${x.name}`).join('\n').slice(0, 1024) });
+        if (!s.active && s.enforced && s.freeLimits?.length)
+            fields.push({ name: 'Grenzen ohne Premium', value: s.freeLimits.map((l) => `${l.label}: höchstens ${l.max}`).join('\n').slice(0, 1024) });
+    }
     if (!s.enforced)
         fields.push({ name: 'Hinweis', value: 'Zurzeit sind alle Module auch ohne Premium freigeschaltet.' });
     if (!s.active && (s.info || s.link))

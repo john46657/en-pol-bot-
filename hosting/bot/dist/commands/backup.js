@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BACKUP_INTERACTION = exports.BACKUP_COMMANDS = exports._plansForTests = void 0;
 const node_crypto_1 = require("node:crypto");
+const premium_state_1 = require("../premium-state");
 const api_1 = require("../api");
 const access_1 = require("../access");
 const branding_1 = require("../branding");
@@ -126,6 +127,9 @@ exports.BACKUP_COMMANDS = [{
                 return denied;
             if (!c.runtime || !c.guildId)
                 return (0, format_1.errorReply)('Sicherungen sind gerade nicht verfügbar.');
+            const prem = await (0, premium_state_1.requirePremium)(c.api, c.guildId, 'server_backup');
+            if (prem)
+                return prem;
             try {
                 if (sub === 'erstellen')
                     return await create(c);
@@ -149,6 +153,9 @@ exports.BACKUP_INTERACTION = {
         const denied = await (0, access_1.guard)(c, `bak:${action ?? ''}`);
         if (denied)
             return denied;
+        const prem = await (0, premium_state_1.requirePremium)(c.api, c.guildId, 'server_backup');
+        if (prem)
+            return prem;
         if (!c.runtime || !c.guildId)
             return (0, format_1.errorReply)('Sicherungen sind gerade nicht verfügbar.');
         const rt = c.runtime;

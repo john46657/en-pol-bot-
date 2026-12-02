@@ -12,6 +12,7 @@ exports.gradeModal = gradeModal;
 exports.parseGrade = parseGrade;
 exports.examBodyWithActive = examBodyWithActive;
 const shared_1 = require("@enrp/shared");
+const premium_state_1 = require("../premium-state");
 const access_1 = require("../access");
 const branding_1 = require("../branding");
 const format_1 = require("../format");
@@ -26,7 +27,7 @@ const t = (iso, f = 'R') => (iso && !Number.isNaN(Date.parse(iso)) ? `<t:${Math.
 const list = (a) => (Array.isArray(a) ? a.map((x) => String(x ?? '')) : a == null || a === '' ? [] : [String(a)]);
 const gapCount = (text) => (text.match(/\{\{[^{}]*\}\}/g) ?? []).length;
 const gapText = (text) => { let n = 0; return text.replace(/\{\{[^{}]*\}\}/g, () => `［Lücke ${++n}］`); };
-async function cfgOf(c) { return c.guildId && c.runtime ? c.runtime.guildConfig.get(c.guildId).catch(() => null) : null; }
+async function cfgOf(c) { return c.guildId && c.runtime ? (0, premium_state_1.displayConfig)(await c.runtime.guildConfig.get(c.guildId).catch(() => null), await (0, premium_state_1.premiumBlocked)(c.api, c.guildId)) : null; }
 const b = (cfg, e, tone = 'primary') => (0, branding_1.brand)(cfg, e, tone);
 // ───────────── Kriterien (transparent) ─────────────
 /** Wie wird eine Frage bewertet? (für Teilnehmende vor der Antwort) */

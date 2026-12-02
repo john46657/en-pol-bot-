@@ -1635,7 +1635,20 @@ var BOT_COMMAND_MODULES = {
 var commandsForServer = (all, disabledModules) => all.filter((c) => !disabledModules.includes(BOT_COMMAND_MODULES[c.name] ?? "core"));
 
 // src/premium.ts
-var DEFAULT_PREMIUM_CONFIG = { enabled: false, modules: [], info: null, link: null, remindDays: 7 };
+var PREMIUM_EXTRAS = [
+  { key: "ai_review", name: "KI-Bewerbungspr\xFCfung", description: "Automatische und manuelle KI-Einsch\xE4tzung von Bewerbungen (Gemini, Groq \u2026)" },
+  { key: "limits", name: "H\xF6here Grenzen", description: "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium" },
+  { key: "branding", name: "Eigenes Branding", description: "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup \u2192 Branding)" },
+  { key: "bot_profile", name: "Bot-Profil je Server", description: "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)" },
+  { key: "server_backup", name: "Server-Sicherungen", description: "Bot-Einstellungen sichern und wiederherstellen (/backup)" },
+  { key: "no_footer", name: "Ohne Werbe-Hinweis", description: "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium" }
+];
+var PREMIUM_EXTRA_KEYS = PREMIUM_EXTRAS.map((e) => e.key);
+var premiumExtraName = (k) => PREMIUM_EXTRAS.find((e) => e.key === k)?.name ?? k;
+var PREMIUM_LIMIT_LABEL = { ticketPanels: "Ticket-Panels", ticketCategories: "Ticket-Arten", mbTemplates: "Embed-Builder-Vorlagen" };
+var DEFAULT_FREE_LIMITS = { ticketPanels: 1, ticketCategories: 10, mbTemplates: 10 };
+var PREMIUM_FOOTER = "Gratis-Version \xB7 mit Premium ohne diesen Hinweis \xB7 /premium";
+var DEFAULT_PREMIUM_CONFIG = { enabled: false, modules: [], info: null, link: null, remindDays: 7, extras: [...PREMIUM_EXTRA_KEYS], freeLimits: { ...DEFAULT_FREE_LIMITS } };
 var PREMIUM_INFO_MAX = 500;
 var PREMIUM_MAX_DAYS = 3650;
 var PREMIUM_MAX_CODES_PER_BATCH = 50;
@@ -1646,7 +1659,10 @@ function parsePremiumConfig(raw) {
   const text2 = (v, max) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
   const link = text2(o.link, 300);
   const remind = typeof o.remindDays === "number" && Number.isInteger(o.remindDays) ? Math.min(Math.max(o.remindDays, 0), 60) : DEFAULT_PREMIUM_CONFIG.remindDays;
-  return { enabled: o.enabled === true, modules, info: text2(o.info, PREMIUM_INFO_MAX), link: link && /^https:\/\//.test(link) ? link : null, remindDays: remind };
+  const extras = Array.isArray(o.extras) ? [...new Set(o.extras.filter((e) => typeof e === "string" && PREMIUM_EXTRA_KEYS.includes(e)))] : [...PREMIUM_EXTRA_KEYS];
+  const fl = o.freeLimits && typeof o.freeLimits === "object" ? o.freeLimits : {};
+  const lim = (k) => typeof fl[k] === "number" && Number.isInteger(fl[k]) ? Math.min(Math.max(fl[k], 0), 1e3) : DEFAULT_FREE_LIMITS[k];
+  return { enabled: o.enabled === true, modules, info: text2(o.info, PREMIUM_INFO_MAX), link: link && /^https:\/\//.test(link) ? link : null, remindDays: remind, extras, freeLimits: { ticketPanels: lim("ticketPanels"), ticketCategories: lim("ticketCategories"), mbTemplates: lim("mbTemplates") } };
 }
 function isPremiumActive(grant, now = /* @__PURE__ */ new Date()) {
   if (!grant) return false;
@@ -1656,6 +1672,10 @@ function isPremiumActive(grant, now = /* @__PURE__ */ new Date()) {
 function premiumLockedModules(config, grant, now = /* @__PURE__ */ new Date()) {
   if (!config.enabled || isPremiumActive(grant, now)) return [];
   return config.modules.filter((m) => PREMIUM_ELIGIBLE_MODULES.includes(m));
+}
+function premiumBlockedExtras(config, grant, now = /* @__PURE__ */ new Date()) {
+  if (!config.enabled || isPremiumActive(grant, now)) return [];
+  return config.extras;
 }
 var DAY = 864e5;
 function extendPremium(current, days, now = /* @__PURE__ */ new Date()) {
@@ -5098,6 +5118,7 @@ export {
   DEFAULT_CAD_CONFIG,
   DEFAULT_DANGER_CONFIG,
   DEFAULT_FLEET_CONFIG,
+  DEFAULT_FREE_LIMITS,
   DEFAULT_HR_CONFIG,
   DEFAULT_MDT_CONFIG,
   DEFAULT_PREMIUM_CONFIG,
@@ -5205,7 +5226,11 @@ export {
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
   PREMIUM_ELIGIBLE_MODULES,
+  PREMIUM_EXTRAS,
+  PREMIUM_EXTRA_KEYS,
+  PREMIUM_FOOTER,
   PREMIUM_INFO_MAX,
+  PREMIUM_LIMIT_LABEL,
   PREMIUM_MAX_CODES_PER_BATCH,
   PREMIUM_MAX_DAYS,
   PRIORITIES,
@@ -5481,8 +5506,10 @@ export {
   postalPosition,
   practicalCriterionSchema,
   practicalExamSchema,
+  premiumBlockedExtras,
   premiumDaysLeft,
   premiumDurationText,
+  premiumExtraName,
   premiumLockedModules,
   qualiPanelParts,
   qualificationDefSchema,

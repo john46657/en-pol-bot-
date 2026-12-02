@@ -8,6 +8,7 @@ const discord_js_1 = require("discord.js");
 const shared_1 = require("@enrp/shared");
 const access_1 = require("../access");
 const branding_1 = require("../branding");
+const premium_state_1 = require("../premium-state");
 const format_1 = require("../format");
 const guild_config_1 = require("../guild-config");
 const STEPS = [
@@ -204,7 +205,15 @@ exports.SETUP_INTERACTION = {
         try {
             const cfg = await cfgOf(c);
             switch (action) {
-                case 'modal': return arg === 'general' || arg === 'colors' || arg === 'welcome' ? modal(cfg, arg) : (0, format_1.errorReply)('Unbekannter Schritt.');
+                case 'modal': {
+                    // Name/Logo/Farben = Premium-Extra „Eigenes Branding“ (Begrüßung bleibt frei)
+                    if (arg === 'general' || arg === 'colors') {
+                        const p = await (0, premium_state_1.requirePremium)(c.api, c.guildId, 'branding');
+                        if (p)
+                            return p;
+                    }
+                    return arg === 'general' || arg === 'colors' || arg === 'welcome' ? modal(cfg, arg) : (0, format_1.errorReply)('Unbekannter Schritt.');
+                }
                 case 'page':
                     if (arg === 'channels')
                         return channelsPanel(cfg);

@@ -438,6 +438,12 @@ export declare class BotServersController {
         registered: boolean;
         status: string;
         disabled: string[];
+        premiumBlocked?: undefined;
+    } | {
+        registered: boolean;
+        status: string;
+        disabled: string[];
+        premiumBlocked: ("ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer")[];
     }>;
 }
 export {};

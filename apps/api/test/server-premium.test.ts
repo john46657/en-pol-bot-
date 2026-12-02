@@ -128,6 +128,44 @@ describe('Premium-Abo je Server', () => {
     expect((await admin.get('/api/v1/premium')).status).toBe(400);
   });
 
+  it('Extras: KI-Prüfung, Grenzen und Bot-Stand nur ohne Premium gesperrt', async () => {
+    await prisma.serverPremium.deleteMany({});
+    expect((await owner.put('/api/v1/owner/premium/config').send({ enabled: true, modules: [], remindDays: 7, extras: ['ai_review', 'limits', 'branding', 'nope'], freeLimits: { ticketPanels: 0, ticketCategories: 0, mbTemplates: 0 } })).status).toBe(400);
+    expect((await owner.put('/api/v1/owner/premium/config').send({ enabled: true, modules: [], remindDays: 7, extras: ['ai_review', 'limits', 'branding'], freeLimits: { ticketPanels: 0, ticketCategories: 0, mbTemplates: 0 } })).status).toBe(200);
+    fresh();
+    // Bot erfährt, welche Extras fehlen
+    const bot = await app.get(AuthorizationService).premiumBlockedExtras(GUILD);
+    expect([...bot].sort()).toEqual(['ai_review', 'branding', 'limits']);
+    // Grenzen: ohne Premium bei 0 erlaubten Panels/Vorlagen gesperrt
+    const panel = await admin.post('/api/v1/support-tickets/panels').set('x-guild-id', GUILD).send({ name: 'Premium-Test', style: 'BUTTONS', categoryIds: [] });
+    expect(panel.status).toBe(403);
+    expect(panel.body.details.reason).toBe('PREMIUM_REQUIRED');
+    const tpl = await admin.post('/api/v1/message-builder/documents').set('x-guild-id', GUILD).send({ kind: 'TEMPLATE', name: 'Vorlage' });
+    expect(tpl.status).toBe(403);
+    // Entwürfe sind keine Vorlagen → frei
+    expect((await admin.post('/api/v1/message-builder/documents').set('x-guild-id', GUILD).send({ kind: 'DRAFT', name: 'Entwurf' })).status).toBe(201);
+    // KI-Status meldet „Premium nötig“
+    const ai = await admin.get('/api/v1/application-ai-review/status').set('x-guild-id', GUILD);
+    expect(ai.body.premiumRequired).toBe(true);
+    // Status für den Server listet die Extras
+    const st = await member.get('/api/v1/premium').set('x-guild-id', GUILD);
+    expect(st.body.extras.map((e: { key: string; locked: boolean }) => `${e.key}:${e.locked}`)).toEqual(['ai_review:true', 'limits:true', 'branding:true']);
+    expect(st.body.freeLimits).toHaveLength(3);
+    // mit Premium: alles frei
+    await owner.post(`/api/v1/owner/premium/servers/${serverId}`).send({ days: 7 });
+    fresh();
+    expect((await admin.post('/api/v1/support-tickets/panels').set('x-guild-id', GUILD).send({ name: 'Premium-Test', style: 'BUTTONS', categoryIds: [] })).status).toBe(201);
+    expect((await admin.post('/api/v1/message-builder/documents').set('x-guild-id', GUILD).send({ kind: 'TEMPLATE', name: 'Vorlage' })).status).toBe(201);
+    expect((await admin.get('/api/v1/application-ai-review/status').set('x-guild-id', GUILD)).body.premiumRequired).toBe(false);
+    expect((await app.get(AuthorizationService).premiumBlockedExtras(GUILD)).size).toBe(0);
+    // Sperre aus → nie etwas gesperrt
+    await prisma.serverPremium.deleteMany({});
+    await owner.put('/api/v1/owner/premium/config').send({ enabled: false, modules: [], remindDays: 7 });
+    fresh();
+    expect((await app.get(AuthorizationService).premiumBlockedExtras(GUILD)).size).toBe(0);
+    await owner.put('/api/v1/owner/premium/config').send({ enabled: true, modules: ['cad'], remindDays: 7 });
+  });
+
   it('Modulliste der Server-Verwaltung zeigt die Premium-Sperre', async () => {
     await prisma.serverPremium.deleteMany({});
     fresh();

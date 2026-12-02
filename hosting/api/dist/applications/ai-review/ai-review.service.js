@@ -23,6 +23,7 @@ const ai_provider_1 = require("./ai-provider");
 const notify_service_1 = require("../../notifications/notify.service");
 const discord_service_1 = require("../../discord/discord.service");
 const application_events_1 = require("../../common/application-events");
+const authorization_service_1 = require("../../authz/authorization.service");
 const SETTINGS_KEY = 'applications.aiReview';
 const ENTITY = { POLICE: 'Application', QUALIFICATION: 'QualificationApplication' };
 /** Wer über eine Bewerbung dieser Art entscheiden/prüfen darf – bekommt die Meldung „KI-Analyse fertig/fehlgeschlagen“. */
@@ -47,6 +48,7 @@ let AiReviewService = class AiReviewService {
     apps;
     notify;
     discord;
+    authz;
     log = new common_1.Logger('AiReview');
     /** Bewerbungen, für die dieser Prozess gerade eine Analyse prüft oder ausführt (`KIND:id`) */
     busy = new Set();
@@ -57,12 +59,13 @@ let AiReviewService = class AiReviewService {
     pumping = false;
     retryTimer = null;
     offEvents = null;
-    constructor(prisma, audit, apps, notify, discord) {
+    constructor(prisma, audit, apps, notify, discord, authz) {
         this.prisma = prisma;
         this.audit = audit;
         this.apps = apps;
         this.notify = notify;
         this.discord = discord;
+        this.authz = authz;
     }
     onModuleDestroy() {
         this.offEvents?.();
@@ -123,6 +126,8 @@ let AiReviewService = class AiReviewService {
         const s = await this.settings(a.guildId);
         if (!s.enabled || !s.auto)
             return; // je Server ausgeschaltet → still überspringen
+        if ((await this.authz.premiumBlockedExtras(a.guildId)).has('ai_review'))
+            return; // Premium-Extra ohne Premium → still überspringen
         try {
             await this.start({ userId: null, name: 'Automatik' }, a.kind, a.id, { via: 'AUTO', target: { channelKey: a.channelKey, channelId: a.channelId ?? null } });
         }
@@ -161,7 +166,7 @@ let AiReviewService = class AiReviewService {
         const since = new Date(Date.now() - 86_400_000);
         const used = await this.prisma.applicationAiReview.count({ where: { createdAt: { gte: since } } });
         const last = await this.prisma.applicationAiReview.findFirst({ where: { status: { in: ['DONE', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, select: { status: true, error: true, finishedAt: true } });
-        return { configured: !!(0, ai_provider_1.createAiProvider)(c), enabled: s.enabled, auto: s.auto, provider: c.provider, providerLabel: shared_1.AI_PROVIDER_LABEL[c.provider], keyEnv: (0, ai_provider_1.aiKeyHint)(c), model: c.model, dailyLimit: c.dailyLimit, usedToday: used, maxConcurrent: c.maxConcurrent, maxInputChars: c.maxInputChars, timeoutMs: c.timeoutMs, running: this.active, queued: this.queue.length, last: last ? { ok: last.status === 'DONE', error: last.error, at: last.finishedAt?.toISOString() ?? null } : null };
+        return { premiumRequired: !!(await this.premiumReason(guildId)), configured: !!(0, ai_provider_1.createAiProvider)(c), enabled: s.enabled, auto: s.auto, provider: c.provider, providerLabel: shared_1.AI_PROVIDER_LABEL[c.provider], keyEnv: (0, ai_provider_1.aiKeyHint)(c), model: c.model, dailyLimit: c.dailyLimit, usedToday: used, maxConcurrent: c.maxConcurrent, maxInputChars: c.maxInputChars, timeoutMs: c.timeoutMs, running: this.active, queued: this.queue.length, last: last ? { ok: last.status === 'DONE', error: last.error, at: last.finishedAt?.toISOString() ?? null } : null };
     }
     // ───────────── Bewerbung laden (vorhandene Daten, nichts wird verändert) ─────────────
     async load(kind, id) {
@@ -189,6 +194,10 @@ let AiReviewService = class AiReviewService {
     }
     /** Eine Analyse gilt als „hängend“, wenn sie länger läuft, als Zeitlimit × Versuche erlauben (z. B. anderer Prozess abgestürzt). */
     hung(r) { const c = this.cfg(); return r.status === 'RUNNING' && Date.now() - r.createdAt.getTime() > c.timeoutMs * (c.maxRetries + 1) + 60_000; }
+    /** Premium-Extra „KI-Bewerbungsprüfung“ fehlt diesem Server? → Hinweistext. */
+    async premiumReason(guildId) {
+        return (await this.authz.premiumBlockedExtras(guildId)).has('ai_review') ? 'Die KI-Bewerbungsprüfung gibt es nur mit Premium. Ein Server-Administrator kann Premium mit einem Code freischalten.' : null;
+    }
     unavailable(c, s) {
         if (!(0, ai_provider_1.createAiProvider)(c))
             return `Die KI-Prüfung ist nicht eingerichtet: Auf dem Server ist kein KI-Anbieter hinterlegt (z. B. ${(0, ai_provider_1.aiKeyHint)(c)}).`;
@@ -202,7 +211,7 @@ let AiReviewService = class AiReviewService {
         const s = await this.settings(app.guildId);
         const rows = await this.prisma.applicationAiReview.findMany({ where: { kind, applicationId: id }, orderBy: { createdAt: 'desc' }, take: 20 });
         const latest = rows[0] ?? null, lastDone = rows.find((r) => r.status === 'DONE') ?? null;
-        const reason = this.unavailable(this.cfg(), s);
+        const reason = (await this.premiumReason(app.guildId)) ?? this.unavailable(this.cfg(), s);
         return { number: app.number, dashboardUrl: (0, web_url_1.webUrl)(`/applications?q=${encodeURIComponent(app.number)}`), available: !reason, reason, review: this.view(latest && this.hung(latest) ? { ...latest, status: 'FAILED', error: 'Analyse wurde nicht abgeschlossen. Bitte erneut starten.' } : latest), lastDone: this.view(lastDone), stale: !!lastDone && lastDone.inputHash !== this.hash(app, s) };
     }
     /**
@@ -221,6 +230,7 @@ let AiReviewService = class AiReviewService {
             const c = this.cfg();
             const app = await this.load(kind, id);
             const s = await this.settings(app.guildId);
+            await this.authz.assertPremiumExtra(app.guildId, 'ai_review');
             const reason = this.unavailable(c, s);
             if (reason)
                 throw new errors_1.AppError('CAPABILITY_UNAVAILABLE', reason);
@@ -324,6 +334,6 @@ let AiReviewService = class AiReviewService {
 exports.AiReviewService = AiReviewService;
 exports.AiReviewService = AiReviewService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService, applications_service_1.ApplicationsService, notify_service_1.NotifyService, discord_service_1.DiscordService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, audit_service_1.AuditService, applications_service_1.ApplicationsService, notify_service_1.NotifyService, discord_service_1.DiscordService, authorization_service_1.AuthorizationService])
 ], AiReviewService);
 //# sourceMappingURL=ai-review.service.js.map

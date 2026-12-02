@@ -52,6 +52,7 @@ export declare class AiReviewSettingsController {
     private readonly ai;
     constructor(ai: AiReviewService);
     status(q: z.infer<typeof guildQ>): Promise<{
+        premiumRequired: boolean;
         configured: boolean;
         enabled: boolean;
         auto: boolean;
@@ -94,6 +95,7 @@ export declare class BotAiReviewController {
     private readonly ai;
     constructor(ai: AiReviewService);
     status(q: z.infer<typeof guildQ>): Promise<{
+        premiumRequired: boolean;
         configured: boolean;
         enabled: boolean;
         auto: boolean;

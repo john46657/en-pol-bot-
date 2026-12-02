@@ -6,12 +6,30 @@ die Server-Admins selbst einlösen.
 
 > Standard nach dem Update: **Sperre aus**. Bestehende Server verlieren nichts, bis der Owner die Sperre einschaltet.
 
+## Was Premium bringt
+
+**1. Premium-Module** – ganze Module (z. B. CAD-Leitstelle, Embed Builder), die der Owner als Premium markiert.
+
+**2. Premium-Extras** – Funktionen, die es nur mit Premium gibt (einzeln abwählbar, Standard: alle):
+
+| Extra | Ohne Premium | Mit Premium | Wo geprüft |
+|---|---|---|---|
+| KI-Bewerbungsprüfung | keine KI-Analyse (auch nicht automatisch); Hinweis „nur mit Premium“ | automatisch + manuell | API (`ai-review.service`) |
+| Höhere Grenzen | höchstens N Ticket-Panels / Ticket-Arten / Embed-Builder-Vorlagen je Server (Standard 1 / 10 / 10, einstellbar); vorhandene bleiben | unbegrenzt | API (Ticket-Konfiguration, Embed Builder) |
+| Eigenes Branding | Bot-Nachrichten mit Standardname/-farben; `/setup` → Allgemein/Farben gesperrt (gespeicherte Werte bleiben) | eigener Name, Logo, Banner, Farben | Bot |
+| Bot-Profil je Server | `/botprofil name|avatar` (dieser Server) gesperrt | eigener Name und Profilbild je Server | Bot |
+| Server-Sicherungen | `/backup` gesperrt | sichern und wiederherstellen | Bot |
+| Ohne Werbe-Hinweis | unter Bot-Antworten steht „Gratis-Version · mit Premium ohne diesen Hinweis · /premium“ | kein Hinweis | Bot |
+
+Der Bot erfährt die fehlenden Extras über `GET /bot/servers/:guildId/modules` (`premiumBlocked`, 60 s zwischengespeichert). Ist das System nicht erreichbar, sperrt der Bot nichts.
+
 ## Owner (Owner-Bereich → *Premium*, `/owner/premium`)
 
 | Was | Wie |
 |---|---|
 | Premium-Sperre an/aus | Aus = alles frei, Premium ist nur ein Abzeichen. An = gewählte Module sind ohne Premium gesperrt. |
 | Premium-Module | beliebige Module außer dem Grundsystem (Benutzer, Rollen, Einstellungen bleiben immer frei) |
+| Premium-Extras | einzeln an/aus; bei „Höhere Grenzen“ zusätzlich die Grenzen ohne Premium |
 | Hinweis + Link | wird Servern ohne Premium angezeigt (Dashboard und `/premium status`) |
 | „Läuft bald ab“ | Hinweis im Dashboard / `/premium status` ab N Tagen vor Ablauf (0 = nie) |
 | Premium vergeben | je Server: 7/30/90/365 Tage oder dauerhaft; läuft Premium noch, wird ab dem bisherigen Ende verlängert |

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { PREMIUM_INFO_MAX, PREMIUM_MAX_CODES_PER_BATCH, PREMIUM_MAX_DAYS } from '@enrp/shared';
+import { PREMIUM_EXTRA_KEYS, PREMIUM_INFO_MAX, PREMIUM_MAX_CODES_PER_BATCH, PREMIUM_MAX_DAYS, type PremiumExtraKey } from '@enrp/shared';
 import { CurrentActor, RequirePermission, ServiceAuthorized } from '../authz/decorators';
 import type { Actor } from '../audit/audit.service';
 import { targetGuild } from '../common/guild-context';
@@ -17,6 +17,8 @@ const configBody = z.object({
   info: z.string().trim().max(PREMIUM_INFO_MAX).nullable().optional().transform((v) => v || null),
   link: z.string().trim().max(300).regex(/^https:\/\//, 'Nur https-Links.').nullable().optional().or(z.literal('')).transform((v) => v || null),
   remindDays: z.number().int().min(0).max(60),
+  extras: z.array(z.string().refine((e): e is PremiumExtraKey => (PREMIUM_EXTRA_KEYS as readonly string[]).includes(e), 'Unbekanntes Extra.')).max(20).transform((a) => a as PremiumExtraKey[]).optional(),
+  freeLimits: z.object({ ticketPanels: z.number().int().min(0).max(1000), ticketCategories: z.number().int().min(0).max(1000), mbTemplates: z.number().int().min(0).max(1000) }).strict().optional(),
 }).strict();
 const grantBody = z.object({ days, note }).strict();
 const codesBody = z.object({

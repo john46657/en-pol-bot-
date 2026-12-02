@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { type TicketButtonConfig, type TicketQuestion } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService, Actor } from '../audit/audit.service';
+import { AuthorizationService } from '../authz/authorization.service';
 import { type CategoryInput, type DepartmentInput, type PanelInput, type TicketSettings } from './config.schemas';
 import type { z } from 'zod';
 import type { prioritySchema, reasonSchema, statusSchema } from './config.schemas';
@@ -9,7 +10,10 @@ import type { prioritySchema, reasonSchema, statusSchema } from './config.schema
 export declare class TicketConfigService {
     private readonly prisma;
     private readonly audit;
-    constructor(prisma: PrismaService, audit: AuditService);
+    private readonly authz;
+    constructor(prisma: PrismaService, audit: AuditService, authz: AuthorizationService);
+    /** Premium-Grenze (ohne Premium nur begrenzt viele Panels/Ticket-Arten je Server). */
+    private premiumLimit;
     private record;
     /** `guildId`: nur Kategorien/Panels dieses Servers und die für alle Server. */
     all(guildId?: string): Promise<{

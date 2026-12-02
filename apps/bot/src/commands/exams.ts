@@ -1,4 +1,5 @@
 import { EXAM_QUESTION_TYPE_HINT, EXAM_QUESTION_TYPE_LABEL, EXAM_REVIEW_LABEL, examSchema, isAnswered, type ExamQuestionType, type ExamReviewMode } from '@enrp/shared';
+import { displayConfig, premiumBlocked } from '../premium-state';
 import { guard } from '../access';
 import { brand, type Tone } from '../branding';
 import { clip, errorReply, plain, type ButtonSpec, type EmbedData, type Reply, type SelectSpec } from '../format';
@@ -43,7 +44,7 @@ const list = (a: unknown): string[] => (Array.isArray(a) ? a.map((x) => String(x
 const gapCount = (text: string) => (text.match(/\{\{[^{}]*\}\}/g) ?? []).length;
 const gapText = (text: string) => { let n = 0; return text.replace(/\{\{[^{}]*\}\}/g, () => `［Lücke ${++n}］`); };
 
-async function cfgOf(c: Ctx): Promise<GuildConfig | null> { return c.guildId && c.runtime ? c.runtime.guildConfig.get(c.guildId).catch(() => null) : null; }
+async function cfgOf(c: Ctx): Promise<GuildConfig | null> { return c.guildId && c.runtime ? displayConfig(await c.runtime.guildConfig.get(c.guildId).catch(() => null), await premiumBlocked(c.api, c.guildId)) : null; }
 const b = (cfg: GuildConfig | null, e: EmbedData, tone: Tone = 'primary') => brand(cfg, e, tone);
 
 // ───────────── Kriterien (transparent) ─────────────

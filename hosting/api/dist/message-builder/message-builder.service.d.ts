@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { PermissionService } from '../authz/permission.service';
 import { DiscordService } from '../discord/discord.service';
+import { AuthorizationService } from '../authz/authorization.service';
 export declare const sf: z.ZodString;
 export declare const docKind: z.ZodEnum<["DRAFT", "TEMPLATE"]>;
 export declare const createDocSchema: z.ZodObject<{
@@ -2661,7 +2662,8 @@ export declare class MessageBuilderService {
     private readonly audit;
     private readonly perms;
     private readonly discord;
-    constructor(prisma: PrismaService, audit: AuditService, perms: PermissionService, discord: DiscordService);
+    private readonly authz;
+    constructor(prisma: PrismaService, audit: AuditService, perms: PermissionService, discord: DiscordService, authz: AuthorizationService);
     /** Entwürfe gehören der Person, die sie angelegt hat; Vorlagen sind gemeinsam und brauchen eigene Rechte. */
     private assertDoc;
     private load;
@@ -2764,6 +2766,8 @@ export declare class MessageBuilderService {
         messageCount: number;
         sourceTemplateId: string | null;
     }[]>;
+    /** Premium-Grenze für Vorlagen (Beispielvorlagen zählen mit, werden aber immer ergänzt). `adding` = neue Vorlagen. */
+    private premiumTemplateLimit;
     get(actor: Actor, id: string): Promise<{
         data?: {
             messages: {

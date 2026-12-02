@@ -67,6 +67,29 @@ let AuthorizationService = class AuthorizationService {
     async premiumLocked(serverId) {
         return (await this.moduleState(serverId)).premium;
     }
+    /** Premium-Extras, die diesem Server (Guild-ID) fehlen. Unbekannter Server/„Alle Server“: keine. */
+    async premiumBlockedExtras(guildId) {
+        const server = guildId ? await this.server(guildId) : null;
+        return server ? (await this.moduleState(server.id)).extras : new Set();
+    }
+    /** Extra nur mit Premium: wirft `PERMISSION_DENIED` (Begründung PREMIUM_REQUIRED), wenn es dem Server fehlt. */
+    async assertPremiumExtra(guildId, extra) {
+        if ((await this.premiumBlockedExtras(guildId)).has(extra)) {
+            throw new errors_1.AppError('PERMISSION_DENIED', `„${(0, shared_1.premiumExtraName)(extra)}“ gibt es nur mit Premium. Ein Server-Administrator kann Premium mit einem Code freischalten (Dashboard oder \`/premium einloesen\`).`, { reason: 'PREMIUM_REQUIRED', extra });
+        }
+    }
+    /** Grenze für Server ohne Premium (Extra `limits`): `current` = vorhandene Anzahl VOR dem Anlegen. */
+    async assertPremiumLimit(guildId, key, current) {
+        const server = guildId ? await this.server(guildId) : null;
+        if (!server)
+            return;
+        const st = await this.moduleState(server.id);
+        if (!st.extras.has('limits'))
+            return;
+        const max = st.config.freeLimits[key];
+        if (current >= max)
+            throw new errors_1.AppError('PERMISSION_DENIED', `Ohne Premium sind höchstens ${max} ${shared_1.PREMIUM_LIMIT_LABEL[key]} möglich. Mit Premium gibt es keine Grenze – ein Server-Administrator kann Premium mit einem Code freischalten.`, { reason: 'PREMIUM_REQUIRED', limit: key, max });
+    }
     async moduleState(serverId) {
         const c = this.modules.get(serverId);
         if (c && Date.now() - c.at < TTL)
@@ -76,9 +99,10 @@ let AuthorizationService = class AuthorizationService {
             this.prisma.systemSetting.findUnique({ where: { key: exports.PREMIUM_CONFIG_KEY } }),
             this.prisma.serverPremium.findUnique({ where: { serverId }, select: { expiresAt: true } }),
         ]);
-        const premium = new Set((0, shared_1.premiumLockedModules)((0, shared_1.parsePremiumConfig)(cfg?.value), grant));
+        const config = (0, shared_1.parsePremiumConfig)(cfg?.value);
+        const premium = new Set((0, shared_1.premiumLockedModules)(config, grant));
         const manual = new Set([...rows.map((r) => r.moduleKey), ...shared_1.OFF_MODULES]);
-        const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual };
+        const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual, extras: new Set((0, shared_1.premiumBlockedExtras)(config, grant)), config };
         this.modules.set(serverId, state);
         return state;
     }

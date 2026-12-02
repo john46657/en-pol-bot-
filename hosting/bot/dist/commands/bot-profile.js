@@ -12,6 +12,7 @@ exports.restorePresence = restorePresence;
 const access_1 = require("../access");
 const format_1 = require("../format");
 const safety_1 = require("../safety");
+const premium_state_1 = require("../premium-state");
 /**
  * /botprofil – Name, Profilbild und Status des Bots direkt in Discord anpassen.
  *
@@ -246,6 +247,12 @@ exports.BOT_PROFILE_COMMANDS = [{
             const blocked = await scopeAllowed(c, scope, p);
             if (blocked)
                 return blocked;
+            // Name/Bild nur für diesen Server = Premium-Extra „Bot-Profil je Server“
+            if (scope === 'server' && (sub === 'name' || sub === 'avatar')) {
+                const prem = await (0, premium_state_1.requirePremium)(c.api, c.guildId, 'bot_profile');
+                if (prem)
+                    return prem;
+            }
             if (sub === 'name')
                 return setName(c, p, scope);
             if (sub === 'avatar')

@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { extendPremium, generatePremiumCode, isPremiumActive, normalizePremiumCode, parsePremiumConfig, PREMIUM_ELIGIBLE_MODULES, premiumDaysLeft, premiumLockedModules } from '../src';
+import { extendPremium, generatePremiumCode, isPremiumActive, normalizePremiumCode, parsePremiumConfig, PREMIUM_ELIGIBLE_MODULES, PREMIUM_EXTRA_KEYS, premiumBlockedExtras, premiumDaysLeft, premiumLockedModules } from '../src';
 
 const now = new Date('2026-12-01T12:00:00Z');
 const inDays = (d: number) => new Date(now.getTime() + d * 86_400_000);
 
 describe('Premium-Konfiguration', () => {
   it('Standard: Sperre aus, keine Module', () => {
-    expect(parsePremiumConfig(undefined)).toEqual({ enabled: false, modules: [], info: null, link: null, remindDays: 7 });
+    expect(parsePremiumConfig(undefined)).toEqual({ enabled: false, modules: [], info: null, link: null, remindDays: 7, extras: [...PREMIUM_EXTRA_KEYS], freeLimits: { ticketPanels: 1, ticketCategories: 10, mbTemplates: 10 } });
   });
   it('verwirft Systemmodule, Unbekanntes, Duplikate und unsichere Links', () => {
     const c = parsePremiumConfig({ enabled: true, modules: ['cad', 'core', 'gibtsnicht', 'cad', 5], link: 'http://x.de', info: '  ', remindDays: 999 });
@@ -37,6 +37,18 @@ describe('Premium-Status', () => {
     expect(premiumDaysLeft({ expiresAt: null }, now)).toBeNull();
     expect(premiumDaysLeft(null, now)).toBe(0);
     expect(isPremiumActive({ expiresAt: now }, now)).toBe(false);
+  });
+});
+
+describe('Premium-Extras', () => {
+  it('nur gewählte Extras, nur ohne Premium, nur mit Sperre', () => {
+    const cfg = parsePremiumConfig({ enabled: true, extras: ['branding', 'gibtsnicht', 'branding'], freeLimits: { ticketPanels: 3, mbTemplates: -5 } });
+    expect(cfg.extras).toEqual(['branding']);
+    expect(cfg.freeLimits).toEqual({ ticketPanels: 3, ticketCategories: 10, mbTemplates: 0 });
+    expect(premiumBlockedExtras(cfg, null, now)).toEqual(['branding']);
+    expect(premiumBlockedExtras(cfg, { expiresAt: null }, now)).toEqual([]);
+    expect(premiumBlockedExtras({ ...cfg, enabled: false }, null, now)).toEqual([]);
+    expect(parsePremiumConfig({ extras: [] }).extras).toEqual([]);
   });
 });
 

@@ -30,6 +30,7 @@ const guild_config_1 = require("./guild-config");
 const bot_backup_1 = require("./bot-backup");
 const access_1 = require("./access");
 const branding_1 = require("./branding");
+const premium_state_1 = require("./premium-state");
 const safety_1 = require("./safety");
 const cooldown_1 = require("./cooldown");
 const bot_profile_1 = require("./commands/bot-profile");
@@ -242,7 +243,7 @@ const welcome = (0, welcome_1.createWelcome)(api, {
         if (ids.length)
             await (await guild.members.fetch(userId)).roles.add(ids, 'EN Polizei: Willkommen');
     },
-}, console.error, async (guildId, kind) => (0, guild_config_1.setupWelcome)(await guildConfig.get(guildId), kind));
+}, console.error, async (guildId, kind) => (0, guild_config_1.setupWelcome)((0, premium_state_1.displayConfig)(await guildConfig.get(guildId), await (0, premium_state_1.premiumBlocked)(api, guildId)), kind));
 /** Roblox-Verifizierung: Rollen und Nickname setzen (nur was nötig ist); liefert verständliche Hinweise, was nicht ging. */
 async function applyVerify(guildId, userId, a) {
     const guild = await client.guilds.fetch(guildId);
@@ -636,7 +637,11 @@ async function safeRun(label, fn) {
     }
     // „Farben auf alle Bot-Antworten anwenden“ (/setup)
     const g = api_1.guildScope.getStore();
-    return g ? (0, branding_1.brandReply)(r, await guildConfig.get(g).catch(() => null)) : r;
+    if (!g)
+        return r;
+    // Premium: ohne „Eigenes Branding“ Standardfarben, ohne „Ohne Werbe-Hinweis“ kurzer Hinweis unter der Antwort
+    const blocked = await (0, premium_state_1.premiumBlocked)(api, g);
+    return (0, premium_state_1.withPremiumFooter)((0, branding_1.brandReply)(r, (0, premium_state_1.displayConfig)(await guildConfig.get(g).catch(() => null), blocked)), blocked);
 }
 async function handleCommand(i) {
     const def = (0, commands_1.byName)(i.commandName);
@@ -886,6 +891,8 @@ function wireReady(client0) {
         const registered = new Map();
         const register = async (g, name, quiet = false) => {
             const mods = await api.service('GET', `/bot/servers/${g}/modules`).catch(() => null);
+            if (mods)
+                (0, premium_state_1.setPremiumBlocked)(g, mods.premiumBlocked);
             // zusätzlich im Bot ausgeblendete Module (/setup → Module); nur ausgeblendet, Daten bleiben
             const botOff = (await guildConfig.get(g).catch(() => null))?.modules.disabled ?? [];
             const list = (0, branding_1.visibleCommands)(mods ? json.filter((j) => (0, shared_1.commandsForServer)([{ name: j.name }], mods.disabled).length) : json, botOff);

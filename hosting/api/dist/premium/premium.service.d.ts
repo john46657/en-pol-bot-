@@ -19,13 +19,39 @@ export declare class PremiumService {
     private readonly authz;
     constructor(prisma: PrismaService, audit: AuditService, authz: AuthorizationService);
     config(): Promise<PremiumConfig>;
-    setConfig(actor: Actor, input: PremiumConfig): Promise<PremiumConfig>;
+    setConfig(actor: Actor, input: Omit<PremiumConfig, 'extras' | 'freeLimits'> & Partial<Pick<PremiumConfig, 'extras' | 'freeLimits'>>): Promise<PremiumConfig>;
     overview(): Promise<{
         config: PremiumConfig;
         eligibleModules: {
             key: string;
             name: string;
         }[];
+        extras: readonly [{
+            readonly key: "ai_review";
+            readonly name: "KI-Bewerbungspr\u00FCfung";
+            readonly description: "Automatische und manuelle KI-Einsch\u00E4tzung von Bewerbungen (Gemini, Groq \u2026)";
+        }, {
+            readonly key: "limits";
+            readonly name: "H\u00F6here Grenzen";
+            readonly description: "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium";
+        }, {
+            readonly key: "branding";
+            readonly name: "Eigenes Branding";
+            readonly description: "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup \u2192 Branding)";
+        }, {
+            readonly key: "bot_profile";
+            readonly name: "Bot-Profil je Server";
+            readonly description: "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)";
+        }, {
+            readonly key: "server_backup";
+            readonly name: "Server-Sicherungen";
+            readonly description: "Bot-Einstellungen sichern und wiederherstellen (/backup)";
+        }, {
+            readonly key: "no_footer";
+            readonly name: "Ohne Werbe-Hinweis";
+            readonly description: "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium";
+        }];
+        limitLabels: Record<keyof import("@enrp/shared").PremiumFreeLimits, string>;
         servers: {
             id: string;
             guildId: string;
@@ -105,6 +131,19 @@ export declare class PremiumService {
             key: string;
             name: string;
             locked: boolean;
+        }[];
+        /** Extras nur mit Premium (je Extra: fehlt es diesem Server gerade?) */
+        extras: {
+            key: "ai_review" | "limits" | "branding" | "bot_profile" | "server_backup" | "no_footer";
+            name: "KI-Bewerbungsprüfung" | "Höhere Grenzen" | "Eigenes Branding" | "Bot-Profil je Server" | "Server-Sicherungen" | "Ohne Werbe-Hinweis";
+            description: "Automatische und manuelle KI-Einschätzung von Bewerbungen (Gemini, Groq …)" | "Mehr Ticket-Panels, Ticket-Arten und Embed-Builder-Vorlagen als ohne Premium" | "Eigener Anzeigename, Logo, Banner und Farben in Bot-Nachrichten (/setup → Branding)" | "Eigener Name und eigenes Profilbild des Bots auf dem Server (/botprofil)" | "Bot-Einstellungen sichern und wiederherstellen (/backup)" | "Ohne Premium steht unter Bot-Antworten ein kurzer Hinweis auf Premium";
+            locked: boolean;
+        }[];
+        /** Grenzen ohne Premium (nur wenn das Extra „Höhere Grenzen“ gilt) */
+        freeLimits: {
+            key: string;
+            label: string;
+            max: any;
         }[];
         info: string | null;
         link: string | null;

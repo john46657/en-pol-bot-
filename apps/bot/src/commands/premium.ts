@@ -10,6 +10,7 @@ import type { CommandDef } from './types';
 interface PremiumStatus {
   server: string; active: boolean; permanent: boolean; expiresAt: string | null; daysLeft: number | null; expiringSoon: boolean;
   enforced: boolean; modules: { key: string; name: string; locked: boolean }[]; info: string | null; link: string | null;
+  extras?: { key: string; name: string; locked: boolean }[]; freeLimits?: { label: string; max: number }[];
 }
 const ts = (iso: string, f: 'R' | 'f' | 'D' = 'R') => `<t:${Math.floor(Date.parse(iso) / 1000)}:${f}>`;
 
@@ -23,6 +24,10 @@ export function premiumStatusReply(s: PremiumStatus): Reply {
       name: 'Premium-Module',
       value: s.modules.map((m) => `${s.active || !s.enforced ? '✅' : '🔒'} ${m.name}`).join('\n').slice(0, 1024),
     });
+  }
+  if (s.extras?.length) {
+    fields.push({ name: 'Nur mit Premium', value: s.extras.map((x) => `${x.locked ? '🔒' : '✅'} ${x.name}`).join('\n').slice(0, 1024) });
+    if (!s.active && s.enforced && s.freeLimits?.length) fields.push({ name: 'Grenzen ohne Premium', value: s.freeLimits.map((l) => `${l.label}: höchstens ${l.max}`).join('\n').slice(0, 1024) });
   }
   if (!s.enforced) fields.push({ name: 'Hinweis', value: 'Zurzeit sind alle Module auch ohne Premium freigeschaltet.' });
   if (!s.active && (s.info || s.link)) fields.push({ name: 'Premium bekommen', value: [s.info, s.link].filter(Boolean).join('\n').slice(0, 1024) });
