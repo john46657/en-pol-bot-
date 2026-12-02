@@ -18,6 +18,6 @@ let OwnerMonitorModule = class OwnerMonitorModule {
 };
 exports.OwnerMonitorModule = OwnerMonitorModule;
 exports.OwnerMonitorModule = OwnerMonitorModule = __decorate([
-    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService] })
+    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService], exports: [owner_monitor_service_1.OwnerMonitorService] })
 ], OwnerMonitorModule);
 //# sourceMappingURL=owner-monitor.module.js.map

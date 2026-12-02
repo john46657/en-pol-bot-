@@ -22,12 +22,12 @@ export declare const roomSchema: z.ZodEffects<z.ZodObject<{
         from: z.ZodString;
         to: z.ZodString;
     }, "strip", z.ZodTypeAny, {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }, {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }>, "many">>;
     rating: z.ZodDefault<z.ZodBoolean>;
@@ -60,8 +60,8 @@ export declare const roomSchema: z.ZodEffects<z.ZodObject<{
     ownChannels: boolean;
     ownChannelIds: string[];
     times: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[];
     music: {
@@ -84,8 +84,8 @@ export declare const roomSchema: z.ZodEffects<z.ZodObject<{
     ownChannels?: boolean | undefined;
     ownChannelIds?: string[] | undefined;
     times?: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[] | undefined;
     music?: {
@@ -108,8 +108,8 @@ export declare const roomSchema: z.ZodEffects<z.ZodObject<{
     ownChannels: boolean;
     ownChannelIds: string[];
     times: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[];
     music: {
@@ -132,8 +132,8 @@ export declare const roomSchema: z.ZodEffects<z.ZodObject<{
     ownChannels?: boolean | undefined;
     ownChannelIds?: string[] | undefined;
     times?: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[] | undefined;
     music?: {
@@ -159,12 +159,12 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
         from: z.ZodString;
         to: z.ZodString;
     }, "strip", z.ZodTypeAny, {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }, {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }>, "many">>;
     rating: z.ZodDefault<z.ZodBoolean>;
@@ -197,8 +197,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels: boolean;
     ownChannelIds: string[];
     times: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[];
     music: {
@@ -221,8 +221,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels?: boolean | undefined;
     ownChannelIds?: string[] | undefined;
     times?: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[] | undefined;
     music?: {
@@ -245,8 +245,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels: boolean;
     ownChannelIds: string[];
     times: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[];
     music: {
@@ -269,8 +269,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels?: boolean | undefined;
     ownChannelIds?: string[] | undefined;
     times?: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[] | undefined;
     music?: {
@@ -293,8 +293,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels: boolean;
     ownChannelIds: string[];
     times: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[];
     music: {
@@ -317,8 +317,8 @@ export declare const roomsSchema: z.ZodEffects<z.ZodArray<z.ZodEffects<z.ZodObje
     ownChannels?: boolean | undefined;
     ownChannelIds?: string[] | undefined;
     times?: {
-        from: string;
         days: number[];
+        from: string;
         to: string;
     }[] | undefined;
     music?: {

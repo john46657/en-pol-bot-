@@ -259,10 +259,11 @@ let ServersService = class ServersService {
     async modules(actor, serverId) {
         await this.access(actor, serverId, 'modules.view');
         const rows = await this.prisma.serverModuleSetting.findMany({ where: { serverId } });
+        const premium = await this.authz.premiumLocked(serverId);
         // global ausgeschaltete Module erscheinen nicht in der Verwaltung
         return shared_1.MODULES.filter((m) => !m.off).map((m) => {
             const r = rows.find((x) => x.moduleKey === m.key);
-            return { key: m.key, name: m.name, description: m.description, system: !!m.system, dependsOn: m.dependsOn ?? [], enabled: m.system ? true : r?.enabled ?? true, settings: r ? parseSafe(m.key, r.settings) : parseSafe(m.key, {}), version: r?.version ?? 0, updatedAt: r?.updatedAt ?? null, updatedById: r?.updatedById ?? null };
+            return { key: m.key, name: m.name, description: m.description, system: !!m.system, dependsOn: m.dependsOn ?? [], enabled: m.system ? true : r?.enabled ?? true, settings: r ? parseSafe(m.key, r.settings) : parseSafe(m.key, {}), version: r?.version ?? 0, updatedAt: r?.updatedAt ?? null, updatedById: r?.updatedById ?? null, premiumLocked: premium.has(m.key) };
         });
     }
     async module(actor, serverId, key) {

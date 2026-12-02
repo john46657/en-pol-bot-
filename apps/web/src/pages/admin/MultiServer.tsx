@@ -5,10 +5,11 @@ import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { errText } from '../../lib/tickets';
 import { Toggle } from '../../components/ApplicationSettings';
+import { PremiumCard } from '../../components/PremiumCard';
 import { Badge, Button, Card, EmptyState, ErrorState, fmt, Input, PageHeader, SkeletonRows, confirmDialog } from '../../components/ui';
 
 interface ServerRow { id: string; guildId: string; name: string; status: 'ACTIVE' | 'DISABLED' | 'ERROR'; archivedAt: string | null; version: number }
-interface ModuleRow { key: string; name: string; description: string; system: boolean; enabled: boolean; version: number; updatedAt: string | null }
+interface ModuleRow { key: string; name: string; description: string; system: boolean; enabled: boolean; version: number; updatedAt: string | null; premiumLocked?: boolean }
 interface Effective { globalAdmin: boolean; membership: { status: string; source: string; lastVerifiedAt: string | null } | null; allowed: string[]; details: { permission: string; module: string; allowed: boolean; source: string; blockedBy: string | null }[] }
 interface Member { id: string; status: string; source: string; lastVerifiedAt: string | null; user: { id: string; displayName: string; username: string } }
 
@@ -16,7 +17,7 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'neutral' | 'dan
   ACTIVE: { label: 'Aktiv', tone: 'success' }, DISABLED: { label: 'Deaktiviert', tone: 'neutral' }, ERROR: { label: 'Verbindungsfehler', tone: 'danger' },
   PENDING: { label: 'Offen', tone: 'info' }, DONE: { label: 'Erledigt', tone: 'success' }, SKIPPED: { label: 'Übersprungen (Konflikt)', tone: 'warning' }, FAILED: { label: 'Fehlgeschlagen', tone: 'danger' }, CANCELLED: { label: 'Verworfen', tone: 'neutral' },
 };
-const BLOCKED: Record<string, string> = { NOT_MEMBER: 'kein Mitglied', MODULE_DISABLED: 'Modul aus', SERVER_DISABLED: 'Server deaktiviert', UNKNOWN_SERVER: 'Server unbekannt' };
+const BLOCKED: Record<string, string> = { NOT_MEMBER: 'kein Mitglied', MODULE_DISABLED: 'Modul aus', PREMIUM_REQUIRED: 'Premium nötig', SERVER_DISABLED: 'Server deaktiviert', UNKNOWN_SERVER: 'Server unbekannt' };
 const conflictText = (e: unknown) => (e instanceof ApiError && e.status === 409 ? 'Inzwischen von jemand anderem geändert – Ansicht wurde neu geladen, deine Änderung ist NICHT gespeichert.' : errText(e));
 
 /**
@@ -36,6 +37,7 @@ export function MultiServer() {
         <>
           <ServerList servers={servers.data ?? []} selected={sel} onSelect={setSel} globalAdmin={!!user?.globalAdmin} />
           {server && <>
+            {server.status !== 'DISABLED' && !server.archivedAt && <PremiumCard className="mt-4" guildId={server.guildId} />}
             <ModulesCard server={server} />
             <EffectiveCard server={server} userId={user!.id} />
             <MembersCard server={server} />
@@ -100,7 +102,7 @@ function ModulesCard({ server }: { server: ServerRow }) {
         <ul className="grid gap-2 md:grid-cols-2">{(q.data ?? []).map((m) => (
           <li key={m.key} className="flex items-start gap-3 rounded-lg border border-line p-3">
             {m.system ? <Badge tone="info">System</Badge> : <Toggle label={`${m.name} aktiv`} checked={m.enabled} onChange={() => toggle.mutate(m)} />}
-            <div className="min-w-0"><p className="font-medium">{m.name}</p><p className="text-xs text-muted">{m.description}</p>{m.updatedAt && <p className="text-[11px] text-muted">geändert {fmt(m.updatedAt)}</p>}</div>
+            <div className="min-w-0"><p className="font-medium">{m.name}{m.premiumLocked && <span className="ml-2 align-middle"><Badge tone="warning">💎 Premium nötig</Badge></span>}</p><p className="text-xs text-muted">{m.description}</p>{m.updatedAt && <p className="text-[11px] text-muted">geändert {fmt(m.updatedAt)}</p>}</div>
           </li>
         ))}</ul>
       )}

@@ -259,6 +259,7 @@ export declare class ServersController {
         version: number;
         updatedAt: Date | null;
         updatedById: string | null;
+        premiumLocked: boolean;
     }[]>;
     module(a: Actor, id: string, key: string): Promise<{
         key: string;
@@ -271,6 +272,7 @@ export declare class ServersController {
         version: number;
         updatedAt: Date | null;
         updatedById: string | null;
+        premiumLocked: boolean;
     }>;
     patchModule(a: Actor, id: string, key: string, b: z.infer<typeof patchModule>): Promise<{
         key: string;

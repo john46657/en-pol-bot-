@@ -18,6 +18,7 @@ const backup_1 = require("./backup");
 const exams_1 = require("./exams");
 const bot_profile_1 = require("./bot-profile");
 const reminders_1 = require("./reminders");
+const premium_1 = require("./premium");
 const extension4_1 = require("./extension4");
 const administration_1 = require("./administration");
 const format_1 = require("../format");
@@ -91,7 +92,7 @@ exports.COMMANDS = [
                             { name: 'Dienstplanung & Verwaltung', value: '`/schichtplan anzeigen|meine|uebersicht|anmelden|abmelden|melden` `/termine liste|anmelden|absagen` `/antrag befoerderung|versetzung|status|antworten|zurueckziehen` `/dokument` `/benachrichtigungen dm:`' },
                             { name: 'Leitung & Team', value: '`/lage` `/vorgang` `/ausbildung` `/verwarnen` `/funkfreigabe` `/teamliste` `/dienstpanel` `/teamchance` `/roblox`' },
                             { name: 'Ausbildung & Prüfungen', value: '`/pruefung liste` `/pruefung ergebnisse` `/pruefung ausbildungen` · Ausbilder: `/pruefung verwalten` `/pruefung bewerten`' },
-                            { name: 'Administration', value: '`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status`' },
+                            { name: 'Administration', value: '`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium status` `/premium einloesen`' },
                             { name: 'Support-Tickets', value: '`/support` öffnet ein Ticket (Team: `/support mitglied:@…` für jemand anderen). Team im Ticket-Kanal: `/ticket` (claim, unclaim, schliessen, anfrage, weiterleiten, hinzufuegen, entfernen, umbenennen, erinnern, notiz, automatik, oeffnen). Ticket-Panels, Kategorien, Fragen und Buttons werden im Dashboard eingerichtet und von dort in Discord gesendet.' },
                             { name: 'Für alle', value: 'Bewerbung über das Bewerbungs-Panel (auch ohne Verknüpfung; Fragen per Direktnachricht) · SEK/Flugstaffel/Ausbilder über das Qualifikations-Panel · `/remind-me` (Erinnerung, z. B. `in: 30m`) · `/erinnerungen`' },
                             { name: 'Hinweis', value: 'Alle Befehle laufen mit **deinen** Rechten im System. Antworten sind nur für dich sichtbar.' }
@@ -211,6 +212,7 @@ exports.COMMANDS = [
     ...exams_1.EXAM_COMMANDS,
     ...bot_profile_1.BOT_PROFILE_COMMANDS,
     ...reminders_1.REMINDER_COMMANDS,
+    ...premium_1.PREMIUM_COMMANDS,
     ...extension4_1.EXTENSION4_COMMANDS,
     ...administration_1.ADMINISTRATION_COMMANDS,
     // Lage und Vorgänge (Premium-Funktionen)

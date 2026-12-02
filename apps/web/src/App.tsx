@@ -45,6 +45,7 @@ const OwnerConsole = lazy(() => import('./pages/owner/Console').then((m) => ({ d
 const OwnerAlerts = lazy(() => import('./pages/owner/Alerts').then((m) => ({ default: m.OwnerAlerts })));
 const OwnerSend = lazy(() => import('./pages/owner/Send').then((m) => ({ default: m.OwnerSend })));
 const OwnerStructure = lazy(() => import('./pages/owner/Structure').then((m) => ({ default: m.OwnerStructure })));
+const OwnerPremium = lazy(() => import('./pages/owner/Premium').then((m) => ({ default: m.OwnerPremium })));
 const Logging = lazy(() => import('./pages/admin/Logging').then((m) => ({ default: m.Logging })));
 const ServerLinks = lazy(() => import('./pages/admin/ServerLinks').then((m) => ({ default: m.ServerLinks })));
 const MultiServer = lazy(() => import('./pages/admin/MultiServer').then((m) => ({ default: m.MultiServer })));
@@ -171,7 +172,8 @@ function GuardForbidden({ need }: { need: (string | undefined)[] }) {
   if (modules.length && user?.serverDisabled && modules.every((m) => m !== 'core')) return <Forbidden serverDisabled manage={!!user.globalAdmin} />;
   if (!modules.length || !modules.every((m) => off.has(m))) return <Forbidden />;
   const names = [...new Set(modules)].map((m) => moduleDef(m)?.name ?? m);
-  return <Forbidden module={names.join(', ')} manage={can('modules.manage')} />;
+  const premium = new Set(user?.modulesPremium ?? []);
+  return <Forbidden module={names.join(', ')} manage={can('modules.manage')} premium={modules.every((m) => premium.has(m))} />;
 }
 
 function Guard({ perm, area, children }: { perm?: string; area?: string; children: ReactNode }) {
@@ -214,6 +216,7 @@ export function App() {
           <Route path="alerts" element={<OwnerAlerts />} />
           <Route path="send" element={<OwnerSend />} />
           <Route path="structure" element={<OwnerStructure />} />
+          <Route path="premium" element={<OwnerPremium />} />
         </Route>
         <Route element={<Guard><AppShell /></Guard>}>
           {/* Polizei-MDT und CAD-Leitstelle: Bereiche im gemeinsamen Rahmen, Unterseiten als Reiter */}

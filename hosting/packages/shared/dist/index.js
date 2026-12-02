@@ -89,6 +89,7 @@ __export(index_exports, {
   DEFAULT_FLEET_CONFIG: () => DEFAULT_FLEET_CONFIG,
   DEFAULT_HR_CONFIG: () => DEFAULT_HR_CONFIG,
   DEFAULT_MDT_CONFIG: () => DEFAULT_MDT_CONFIG,
+  DEFAULT_PREMIUM_CONFIG: () => DEFAULT_PREMIUM_CONFIG,
   DEFAULT_RADIO_ROLE_RULES: () => DEFAULT_RADIO_ROLE_RULES,
   DEFAULT_TICKET_REF_PREFIX: () => DEFAULT_TICKET_REF_PREFIX,
   DEFAULT_TIME_ZONE: () => DEFAULT_TIME_ZONE,
@@ -192,6 +193,10 @@ __export(index_exports, {
   PLANNED_SHIFT_STATUS_LABEL: () => PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY: () => POLICE_APPLICATION_KEY,
   POSITION_HINT: () => POSITION_HINT,
+  PREMIUM_ELIGIBLE_MODULES: () => PREMIUM_ELIGIBLE_MODULES,
+  PREMIUM_INFO_MAX: () => PREMIUM_INFO_MAX,
+  PREMIUM_MAX_CODES_PER_BATCH: () => PREMIUM_MAX_CODES_PER_BATCH,
+  PREMIUM_MAX_DAYS: () => PREMIUM_MAX_DAYS,
   PRIORITIES: () => PRIORITIES,
   PRIORITY_LABEL: () => PRIORITY_LABEL,
   PROFILE_FIELDS: () => PROFILE_FIELDS,
@@ -330,6 +335,7 @@ __export(index_exports, {
   examProblems: () => examProblems,
   examSchema: () => examSchema,
   expandRecurrence: () => expandRecurrence,
+  extendPremium: () => extendPremium,
   fieldOptions: () => fieldOptions,
   fieldValue: () => fieldValue,
   fillTemplate: () => fillTemplate,
@@ -348,6 +354,7 @@ __export(index_exports, {
   freeFieldKey: () => freeFieldKey,
   gameToPixel: () => gameToPixel,
   gapAnswers: () => gapAnswers,
+  generatePremiumCode: () => generatePremiumCode,
   gradeAnswer: () => gradeAnswer,
   grantMatches: () => grantMatches,
   hasErrors: () => hasErrors,
@@ -371,6 +378,7 @@ __export(index_exports, {
   isHttpUrl: () => isHttpUrl,
   isInputQuestion: () => isInputQuestion,
   isPermissionKey: () => isPermissionKey,
+  isPremiumActive: () => isPremiumActive,
   isRadioAuthorized: () => isRadioAuthorized,
   isRadioRoleOnly: () => isRadioRoleOnly,
   isRemovedExamTask: () => isRemovedExamTask,
@@ -394,6 +402,7 @@ __export(index_exports, {
   loggingConfigSchema: () => loggingConfigSchema,
   lowStaffingWindows: () => lowStaffingWindows,
   maskGaps: () => maskGaps,
+  maskPremiumCode: () => maskPremiumCode,
   matchWantedPlayer: () => matchWantedPlayer,
   matchingBinds: () => matchingBinds,
   mbActionSchema: () => mbActionSchema,
@@ -422,6 +431,7 @@ __export(index_exports, {
   nextRecurrence: () => nextRecurrence,
   nextWeekStart: () => nextWeekStart,
   normalizeField: () => normalizeField,
+  normalizePremiumCode: () => normalizePremiumCode,
   normalizeRating: () => normalizeRating,
   notificationEvent: () => notificationEvent,
   notifyRuleSchema: () => notifyRuleSchema,
@@ -440,6 +450,7 @@ __export(index_exports, {
   parseFormDate: () => parseFormDate,
   parseJsonWithPosition: () => parseJsonWithPosition,
   parsePlayer: () => parsePlayer,
+  parsePremiumConfig: () => parsePremiumConfig,
   parseQuestions: () => parseQuestions,
   parseReminderDuration: () => parseReminderDuration,
   parseTicketRef: () => parseTicketRef,
@@ -459,6 +470,9 @@ __export(index_exports, {
   postalPosition: () => postalPosition,
   practicalCriterionSchema: () => practicalCriterionSchema,
   practicalExamSchema: () => practicalExamSchema,
+  premiumDaysLeft: () => premiumDaysLeft,
+  premiumDurationText: () => premiumDurationText,
+  premiumLockedModules: () => premiumLockedModules,
   qualiPanelParts: () => qualiPanelParts,
   qualificationDefSchema: () => qualificationDefSchema,
   qualityConfigSchema: () => qualityConfigSchema,
@@ -2162,6 +2176,65 @@ var BOT_COMMAND_MODULES = {
   funkfreigabe: "communication"
 };
 var commandsForServer = (all, disabledModules) => all.filter((c) => !disabledModules.includes(BOT_COMMAND_MODULES[c.name] ?? "core"));
+
+// src/premium.ts
+var DEFAULT_PREMIUM_CONFIG = { enabled: false, modules: [], info: null, link: null, remindDays: 7 };
+var PREMIUM_INFO_MAX = 500;
+var PREMIUM_MAX_DAYS = 3650;
+var PREMIUM_MAX_CODES_PER_BATCH = 50;
+var PREMIUM_ELIGIBLE_MODULES = MODULES.filter((m) => !m.system && !m.off).map((m) => m.key);
+function parsePremiumConfig(raw) {
+  const o = raw && typeof raw === "object" ? raw : {};
+  const modules = Array.isArray(o.modules) ? [...new Set(o.modules.filter((m) => typeof m === "string" && PREMIUM_ELIGIBLE_MODULES.includes(m)))] : [];
+  const text2 = (v, max) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+  const link = text2(o.link, 300);
+  const remind = typeof o.remindDays === "number" && Number.isInteger(o.remindDays) ? Math.min(Math.max(o.remindDays, 0), 60) : DEFAULT_PREMIUM_CONFIG.remindDays;
+  return { enabled: o.enabled === true, modules, info: text2(o.info, PREMIUM_INFO_MAX), link: link && /^https:\/\//.test(link) ? link : null, remindDays: remind };
+}
+function isPremiumActive(grant, now = /* @__PURE__ */ new Date()) {
+  if (!grant) return false;
+  if (grant.expiresAt === null) return true;
+  return new Date(grant.expiresAt).getTime() > now.getTime();
+}
+function premiumLockedModules(config, grant, now = /* @__PURE__ */ new Date()) {
+  if (!config.enabled || isPremiumActive(grant, now)) return [];
+  return config.modules.filter((m) => PREMIUM_ELIGIBLE_MODULES.includes(m));
+}
+var DAY = 864e5;
+function extendPremium(current, days, now = /* @__PURE__ */ new Date()) {
+  if (current && current.expiresAt === null) return { error: "Dieser Server hat bereits dauerhaft Premium." };
+  if (days === null) return { expiresAt: null };
+  if (!Number.isInteger(days) || days < 1 || days > PREMIUM_MAX_DAYS) return { error: `Laufzeit muss 1\u2013${PREMIUM_MAX_DAYS} Tage sein.` };
+  const base = current && isPremiumActive(current, now) ? new Date(current.expiresAt).getTime() : now.getTime();
+  return { expiresAt: new Date(base + days * DAY) };
+}
+function premiumDaysLeft(grant, now = /* @__PURE__ */ new Date()) {
+  if (!grant) return 0;
+  if (grant.expiresAt === null) return null;
+  return Math.max(0, Math.ceil((new Date(grant.expiresAt).getTime() - now.getTime()) / DAY));
+}
+var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+var CODE_RE = /^PREM-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/;
+function generatePremiumCode(random) {
+  const out = [];
+  while (out.length < 12) {
+    for (const b of random(16)) {
+      if (b >= 248) continue;
+      out.push(CODE_ALPHABET[b % CODE_ALPHABET.length]);
+      if (out.length === 12) break;
+    }
+  }
+  return `PREM-${out.slice(0, 4).join("")}-${out.slice(4, 8).join("")}-${out.slice(8).join("")}`;
+}
+function normalizePremiumCode(raw) {
+  let s = String(raw ?? "").toUpperCase().replace(/[\s_–—-]+/g, "");
+  if (s.startsWith("PREM")) s = s.slice(4);
+  if (s.length !== 12) return null;
+  const code = `PREM-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+  return CODE_RE.test(code) ? code : null;
+}
+var maskPremiumCode = (last4) => `PREM-\u2022\u2022\u2022\u2022-\u2022\u2022\u2022\u2022-${last4}`;
+var premiumDurationText = (days) => days === null ? "dauerhaft" : days === 1 ? "1 Tag" : `${days} Tage`;
 
 // src/hr.ts
 var import_zod3 = require("zod");
@@ -5571,6 +5644,7 @@ function titleSimilarity(a, b) {
   DEFAULT_FLEET_CONFIG,
   DEFAULT_HR_CONFIG,
   DEFAULT_MDT_CONFIG,
+  DEFAULT_PREMIUM_CONFIG,
   DEFAULT_RADIO_ROLE_RULES,
   DEFAULT_TICKET_REF_PREFIX,
   DEFAULT_TIME_ZONE,
@@ -5674,6 +5748,10 @@ function titleSimilarity(a, b) {
   PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
+  PREMIUM_ELIGIBLE_MODULES,
+  PREMIUM_INFO_MAX,
+  PREMIUM_MAX_CODES_PER_BATCH,
+  PREMIUM_MAX_DAYS,
   PRIORITIES,
   PRIORITY_LABEL,
   PROFILE_FIELDS,
@@ -5812,6 +5890,7 @@ function titleSimilarity(a, b) {
   examProblems,
   examSchema,
   expandRecurrence,
+  extendPremium,
   fieldOptions,
   fieldValue,
   fillTemplate,
@@ -5830,6 +5909,7 @@ function titleSimilarity(a, b) {
   freeFieldKey,
   gameToPixel,
   gapAnswers,
+  generatePremiumCode,
   gradeAnswer,
   grantMatches,
   hasErrors,
@@ -5853,6 +5933,7 @@ function titleSimilarity(a, b) {
   isHttpUrl,
   isInputQuestion,
   isPermissionKey,
+  isPremiumActive,
   isRadioAuthorized,
   isRadioRoleOnly,
   isRemovedExamTask,
@@ -5876,6 +5957,7 @@ function titleSimilarity(a, b) {
   loggingConfigSchema,
   lowStaffingWindows,
   maskGaps,
+  maskPremiumCode,
   matchWantedPlayer,
   matchingBinds,
   mbActionSchema,
@@ -5904,6 +5986,7 @@ function titleSimilarity(a, b) {
   nextRecurrence,
   nextWeekStart,
   normalizeField,
+  normalizePremiumCode,
   normalizeRating,
   notificationEvent,
   notifyRuleSchema,
@@ -5922,6 +6005,7 @@ function titleSimilarity(a, b) {
   parseFormDate,
   parseJsonWithPosition,
   parsePlayer,
+  parsePremiumConfig,
   parseQuestions,
   parseReminderDuration,
   parseTicketRef,
@@ -5941,6 +6025,9 @@ function titleSimilarity(a, b) {
   postalPosition,
   practicalCriterionSchema,
   practicalExamSchema,
+  premiumDaysLeft,
+  premiumDurationText,
+  premiumLockedModules,
   qualiPanelParts,
   qualificationDefSchema,
   qualityConfigSchema,

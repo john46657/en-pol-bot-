@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { ALL_PERMISSIONS, moduleOfPermission, OFF_MODULES, resolvePermission, type PermissionKey } from '@enrp/shared';
+import { ALL_PERMISSIONS, moduleOfPermission, OFF_MODULES, parsePremiumConfig, premiumLockedModules, resolvePermission, type PermissionKey } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import { AppError } from '../common/errors';
 import { currentGuild, recordSpace } from '../common/guild-context';
 
-export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
+export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PREMIUM_REQUIRED' | 'PERMISSION' | 'FOREIGN_RECORD';
 export type Decision = { allowed: true } | { allowed: false; reason: DenyReason; message: string };
 
 /** Zugriffskontext auf einen konkreten Datensatz bzw. eine serverübergreifende Aktion. */
@@ -21,11 +21,14 @@ const MESSAGES: Record<DenyReason, string> = {
   SERVER_DISABLED: 'Dieser Server ist deaktiviert.',
   NOT_MEMBER: 'Du bist auf diesem Discord-Server kein (bestätigtes) Mitglied.',
   MODULE_DISABLED: 'Dieses Modul ist auf diesem Server deaktiviert.',
+  PREMIUM_REQUIRED: 'Dieses Modul gehört zu Premium – auf diesem Server ist Premium nicht aktiv. Ein Server-Administrator kann einen Premium-Code einlösen (Dashboard oder `/premium einloesen`).',
   PERMISSION: 'Dafür fehlt dir die Berechtigung.',
   FOREIGN_RECORD: 'Dieser Datensatz gehört zu einem anderen Server.',
 };
 const deny = (reason: DenyReason, message = MESSAGES[reason]): Decision => ({ allowed: false, reason, message });
 const TTL = 5_000;
+/** SystemSetting-Schlüssel der Premium-Konfiguration (vom Bot-Owner gepflegt). */
+export const PREMIUM_CONFIG_KEY = 'premium.config';
 
 /**
  * Zentrale Zugriffsentscheidung für ALLE geschützten Aktionen (PermissionGuard, Server-/Verbindungs-APIs, Bot-Aufrufe):
@@ -37,7 +40,7 @@ const TTL = 5_000;
 @Injectable()
 export class AuthorizationService {
   private servers = new Map<string, { at: number; row: ServerRow | null }>();
-  private modules = new Map<string, { at: number; disabled: Set<string> }>();
+  private modules = new Map<string, { at: number; disabled: Set<string>; premium: Set<string>; manual: Set<string> }>();
   private deniedLog = new Map<string, number>();
   constructor(private readonly prisma: PrismaService, private readonly perms: PermissionService, private readonly audit: AuditService) {}
 
@@ -52,14 +55,29 @@ export class AuthorizationService {
     return row;
   }
 
-  /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer). */
+  /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete und wegen fehlendem Premium gesperrte immer). */
   async disabledModules(serverId: string): Promise<Set<string>> {
+    return (await this.moduleState(serverId)).disabled;
+  }
+
+  /** Module, die auf diesem Server NUR wegen fehlendem Premium gesperrt sind (Teilmenge von `disabledModules`). */
+  async premiumLocked(serverId: string): Promise<Set<string>> {
+    return (await this.moduleState(serverId)).premium;
+  }
+
+  private async moduleState(serverId: string) {
     const c = this.modules.get(serverId);
-    if (c && Date.now() - c.at < TTL) return c.disabled;
-    const rows = await this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } });
-    const disabled = new Set([...rows.map((r) => r.moduleKey), ...OFF_MODULES]);
-    this.modules.set(serverId, { at: Date.now(), disabled });
-    return disabled;
+    if (c && Date.now() - c.at < TTL) return c;
+    const [rows, cfg, grant] = await Promise.all([
+      this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } }),
+      this.prisma.systemSetting.findUnique({ where: { key: PREMIUM_CONFIG_KEY } }),
+      this.prisma.serverPremium.findUnique({ where: { serverId }, select: { expiresAt: true } }),
+    ]);
+    const premium = new Set(premiumLockedModules(parsePremiumConfig(cfg?.value), grant));
+    const manual = new Set([...rows.map((r) => r.moduleKey), ...OFF_MODULES]);
+    const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual };
+    this.modules.set(serverId, state);
+    return state;
   }
 
   async isMember(userId: string, serverId: string): Promise<boolean> {
@@ -73,7 +91,12 @@ export class AuthorizationService {
     const module = moduleOfPermission(permission);
     if ((server.archivedAt || server.status === 'DISABLED') && module !== 'core') return deny('SERVER_DISABLED');
     if (!(owner ?? (await this.perms.isOwner(userId))) && !(await this.isMember(userId, server.id))) return deny('NOT_MEMBER');
-    if (module !== 'core' && (await this.disabledModules(server.id)).has(module)) return deny('MODULE_DISABLED');
+    if (module !== 'core') {
+      const m = await this.moduleState(server.id);
+      // Premium zuerst: ein nur wegen Premium gesperrtes Modul soll das auch so sagen
+      if (m.premium.has(module) && !m.manual.has(module)) return deny('PREMIUM_REQUIRED');
+      if (m.disabled.has(module)) return deny('MODULE_DISABLED');
+    }
     return { allowed: true };
   }
 

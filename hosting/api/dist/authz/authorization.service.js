@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AuthorizationService = void 0;
+exports.AuthorizationService = exports.PREMIUM_CONFIG_KEY = void 0;
 const common_1 = require("@nestjs/common");
 const shared_1 = require("@enrp/shared");
 const prisma_service_1 = require("../prisma/prisma.service");
@@ -22,11 +22,14 @@ const MESSAGES = {
     SERVER_DISABLED: 'Dieser Server ist deaktiviert.',
     NOT_MEMBER: 'Du bist auf diesem Discord-Server kein (bestätigtes) Mitglied.',
     MODULE_DISABLED: 'Dieses Modul ist auf diesem Server deaktiviert.',
+    PREMIUM_REQUIRED: 'Dieses Modul gehört zu Premium – auf diesem Server ist Premium nicht aktiv. Ein Server-Administrator kann einen Premium-Code einlösen (Dashboard oder `/premium einloesen`).',
     PERMISSION: 'Dafür fehlt dir die Berechtigung.',
     FOREIGN_RECORD: 'Dieser Datensatz gehört zu einem anderen Server.',
 };
 const deny = (reason, message = MESSAGES[reason]) => ({ allowed: false, reason, message });
 const TTL = 5_000;
+/** SystemSetting-Schlüssel der Premium-Konfiguration (vom Bot-Owner gepflegt). */
+exports.PREMIUM_CONFIG_KEY = 'premium.config';
 /**
  * Zentrale Zugriffsentscheidung für ALLE geschützten Aktionen (PermissionGuard, Server-/Verbindungs-APIs, Bot-Aufrufe):
  * authentifizierter Benutzer → Server registriert und aktiv → bestätigte Mitgliedschaft → Modul an → Berechtigung (höchste Rolle entscheidet, in einer Rolle DENY vor ALLOW)
@@ -56,15 +59,28 @@ let AuthorizationService = class AuthorizationService {
         this.servers.set(guildId, { at: Date.now(), row });
         return row;
     }
-    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer). */
+    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete und wegen fehlendem Premium gesperrte immer). */
     async disabledModules(serverId) {
+        return (await this.moduleState(serverId)).disabled;
+    }
+    /** Module, die auf diesem Server NUR wegen fehlendem Premium gesperrt sind (Teilmenge von `disabledModules`). */
+    async premiumLocked(serverId) {
+        return (await this.moduleState(serverId)).premium;
+    }
+    async moduleState(serverId) {
         const c = this.modules.get(serverId);
         if (c && Date.now() - c.at < TTL)
-            return c.disabled;
-        const rows = await this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } });
-        const disabled = new Set([...rows.map((r) => r.moduleKey), ...shared_1.OFF_MODULES]);
-        this.modules.set(serverId, { at: Date.now(), disabled });
-        return disabled;
+            return c;
+        const [rows, cfg, grant] = await Promise.all([
+            this.prisma.serverModuleSetting.findMany({ where: { serverId, enabled: false }, select: { moduleKey: true } }),
+            this.prisma.systemSetting.findUnique({ where: { key: exports.PREMIUM_CONFIG_KEY } }),
+            this.prisma.serverPremium.findUnique({ where: { serverId }, select: { expiresAt: true } }),
+        ]);
+        const premium = new Set((0, shared_1.premiumLockedModules)((0, shared_1.parsePremiumConfig)(cfg?.value), grant));
+        const manual = new Set([...rows.map((r) => r.moduleKey), ...shared_1.OFF_MODULES]);
+        const state = { at: Date.now(), disabled: new Set([...manual, ...premium]), premium, manual };
+        this.modules.set(serverId, state);
+        return state;
     }
     async isMember(userId, serverId) {
         return !!(await this.prisma.serverMembership.findFirst({ where: { serverId, userId, status: 'MEMBER' }, select: { id: true } }));
@@ -79,8 +95,14 @@ let AuthorizationService = class AuthorizationService {
             return deny('SERVER_DISABLED');
         if (!(owner ?? (await this.perms.isOwner(userId))) && !(await this.isMember(userId, server.id)))
             return deny('NOT_MEMBER');
-        if (module !== 'core' && (await this.disabledModules(server.id)).has(module))
-            return deny('MODULE_DISABLED');
+        if (module !== 'core') {
+            const m = await this.moduleState(server.id);
+            // Premium zuerst: ein nur wegen Premium gesperrtes Modul soll das auch so sagen
+            if (m.premium.has(module) && !m.manual.has(module))
+                return deny('PREMIUM_REQUIRED');
+            if (m.disabled.has(module))
+                return deny('MODULE_DISABLED');
+        }
         return { allowed: true };
     }
     /**

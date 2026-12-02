@@ -173,6 +173,7 @@ export declare class ServersService implements OnModuleInit {
         version: number;
         updatedAt: Date | null;
         updatedById: string | null;
+        premiumLocked: boolean;
     }[]>;
     module(actor: Actor, serverId: string, key: string): Promise<{
         key: string;
@@ -185,6 +186,7 @@ export declare class ServersService implements OnModuleInit {
         version: number;
         updatedAt: Date | null;
         updatedById: string | null;
+        premiumLocked: boolean;
     }>;
     /**
      * Modul an/aus bzw. Einstellungen ändern. `version` = gelesener Stand (0 = noch nie gespeichert); ein veralteter Stand wird mit 409

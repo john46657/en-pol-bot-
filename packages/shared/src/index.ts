@@ -14,6 +14,7 @@ export * from './panels';
 export * from './duty-reports';
 export * from './duty-week';
 export * from './modules';
+export * from './premium';
 export * from './hr';
 export * from './exams';
 export * from './logging';

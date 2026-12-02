@@ -2,7 +2,7 @@ import { type PermissionKey } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
-export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
+export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PREMIUM_REQUIRED' | 'PERMISSION' | 'FOREIGN_RECORD';
 export type Decision = {
     allowed: true;
 } | {
@@ -22,6 +22,8 @@ export interface ServerRow {
     status: string;
     archivedAt: Date | null;
 }
+/** SystemSetting-Schlüssel der Premium-Konfiguration (vom Bot-Owner gepflegt). */
+export declare const PREMIUM_CONFIG_KEY = "premium.config";
 /**
  * Zentrale Zugriffsentscheidung für ALLE geschützten Aktionen (PermissionGuard, Server-/Verbindungs-APIs, Bot-Aufrufe):
  * authentifizierter Benutzer → Server registriert und aktiv → bestätigte Mitgliedschaft → Modul an → Berechtigung (höchste Rolle entscheidet, in einer Rolle DENY vor ALLOW)
@@ -40,8 +42,11 @@ export declare class AuthorizationService {
     /** Nach Änderungen an Servern/Modulen (diese Instanz sofort, andere spätestens nach 5 s). */
     invalidate(): void;
     server(guildId: string): Promise<ServerRow | null>;
-    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer). */
+    /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete und wegen fehlendem Premium gesperrte immer). */
     disabledModules(serverId: string): Promise<Set<string>>;
+    /** Module, die auf diesem Server NUR wegen fehlendem Premium gesperrt sind (Teilmenge von `disabledModules`). */
+    premiumLocked(serverId: string): Promise<Set<string>>;
+    private moduleState;
     isMember(userId: string, serverId: string): Promise<boolean>;
     /** Server-/Mitgliedschafts-/Modulprüfung ohne Berechtigung (für Listen effektiver Rechte und eigene Prüfungen). */
     private gate;

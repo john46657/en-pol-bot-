@@ -2235,22 +2235,22 @@ model HrExamAttempt {
   /// erreichte Punkte je Frage (nach der Bewertung)
   questionScores Json?
   /// Kriterienkatalog: vergebene Punkte je Frage und Kriterium { [frageId]: { [kriteriumId]: Punkte } }
-  rubricScores Json?
+  rubricScores   Json?
   /// Themen unter der Bestehensgrenze (für spätere Wiederholung)
-  weakTopics  String[]  @default([])
-  voidReason  String?
-  voidedById  String?   @db.Uuid
-  voidedAt    DateTime?
-  score       Float?
-  maxScore    Float?
-  passed      Boolean?
-  gradedById  String?   @db.Uuid
-  gradedAt    DateTime?
-  feedback    String?
-  startedAt   DateTime  @default(now())
-  submittedAt DateTime?
-  exam        HrExam    @relation(fields: [examId], references: [id], onDelete: Cascade)
-  personnel   Personnel @relation(fields: [personnelId], references: [id], onDelete: Cascade)
+  weakTopics     String[]  @default([])
+  voidReason     String?
+  voidedById     String?   @db.Uuid
+  voidedAt       DateTime?
+  score          Float?
+  maxScore       Float?
+  passed         Boolean?
+  gradedById     String?   @db.Uuid
+  gradedAt       DateTime?
+  feedback       String?
+  startedAt      DateTime  @default(now())
+  submittedAt    DateTime?
+  exam           HrExam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  personnel      Personnel @relation(fields: [personnelId], references: [id], onDelete: Cascade)
 
   @@index([examId, personnelId])
   @@index([status])
@@ -2526,6 +2526,8 @@ model DiscordServer {
   modules            ServerModuleSetting[]
   roleMappings       DiscordRoleMapping[]
   connections        ServerConnectionMember[]
+  premium            ServerPremium?
+  premiumRedemptions PremiumRedemption[]
 }
 
 /// Mitgliedschaft eines Benutzers auf einem Server. Nur MEMBER berechtigt zum Zugriff auf diesen Server.
@@ -3416,22 +3418,22 @@ model HelpArticleRevision {
 
 /// Vorgang: bündelt Datensätze aus CAD, MDT, Berichten, Fahndungen, Personal unter einer eindeutigen Vorgangsnummer (z. B. V-2026-00001).
 model CaseFile {
-  id          String     @id @default(uuid()) @db.Uuid
+  id           String     @id @default(uuid()) @db.Uuid
   /// Bereich des Discord-Servers (Akten-Bereich, siehe server-scope.ts)
-  serverId    String?    @db.Uuid
-  number      String     @unique
-  title       String
-  description String?
+  serverId     String?    @db.Uuid
+  number       String     @unique
+  title        String
+  description  String?
   /// OPEN | IN_PROGRESS | CLOSED
-  status      String     @default("OPEN")
-  createdById String     @db.Uuid
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  closedAt    DateTime?
+  status       String     @default("OPEN")
+  createdById  String     @db.Uuid
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  closedAt     DateTime?
   /// bei manueller Zusammenführung: in welchen Vorgang übernommen
-  mergedIntoId String?   @db.Uuid
-  version     Int        @default(1)
-  links       CaseLink[]
+  mergedIntoId String?    @db.Uuid
+  version      Int        @default(1)
+  links        CaseLink[]
 
   @@index([serverId])
   @@index([status, updatedAt])
@@ -3557,4 +3559,55 @@ model BackupRun {
 
   @@index([action, startedAt])
   @@index([fileName])
+}
+
+// ───────────── Premium-Abo je Server ─────────────
+
+/// Premium eines Servers. `expiresAt: null` = dauerhaft. Abgelaufene Zeilen bleiben (Verlauf, Verlängern ab jetzt).
+model ServerPremium {
+  id          String        @id @default(uuid()) @db.Uuid
+  serverId    String        @unique @db.Uuid
+  expiresAt   DateTime?
+  /// OWNER (vom Bot-Owner vergeben) | CODE (zuletzt per Code verlängert)
+  source      String        @default("OWNER")
+  note        String?
+  updatedById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  server      DiscordServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+}
+
+/// Premium-Code. Gespeichert wird nur der SHA-256-Hash (Klartext sieht der Owner einmal beim Erzeugen).
+model PremiumCode {
+  id          String              @id @default(uuid()) @db.Uuid
+  codeHash    String              @unique
+  last4       String
+  /// Laufzeit beim Einlösen in Tagen; null = dauerhaft
+  days        Int?
+  maxUses     Int                 @default(1)
+  uses        Int                 @default(0)
+  /// Code nur bis dahin einlösbar (null = unbegrenzt)
+  validUntil  DateTime?
+  note        String?
+  revokedAt   DateTime?
+  createdById String?             @db.Uuid
+  createdAt   DateTime            @default(now())
+  redemptions PremiumRedemption[]
+}
+
+/// Einlösung eines Codes (ein Code je Server nur einmal).
+model PremiumRedemption {
+  id          String        @id @default(uuid()) @db.Uuid
+  codeId      String        @db.Uuid
+  serverId    String        @db.Uuid
+  userId      String?       @db.Uuid
+  /// Ablaufdatum vorher/nachher (null = dauerhaft bzw. vorher keins)
+  beforeUntil DateTime?
+  afterUntil  DateTime?
+  createdAt   DateTime      @default(now())
+  code        PremiumCode   @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  server      DiscordServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([codeId, serverId])
+  @@index([serverId])
 }

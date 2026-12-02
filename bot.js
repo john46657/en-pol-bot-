@@ -80713,6 +80713,7 @@ var BOT_COMMAND_MODULES = {
   funkfreigabe: "communication"
 };
 var commandsForServer = (all, disabledModules) => all.filter((c) => !disabledModules.includes(BOT_COMMAND_MODULES[c.name] ?? "core"));
+var PREMIUM_ELIGIBLE_MODULES = MODULES.filter((m) => !m.system && !m.off).map((m) => m.key);
 var sf3 = external_exports.string().regex(/^\d{15,25}$/, "Discord-ID (15\u201325 Ziffern)");
 var color2 = external_exports.string().regex(/^#[0-9a-fA-F]{6}$/);
 var key = external_exports.string().regex(/^[A-Z0-9_]{1,32}$/, "Schl\xFCssel: A\u2013Z, 0\u20139, _");
@@ -87057,6 +87058,49 @@ async function restorePresence(p, log = console.error) {
   return ok.presence;
 }
 
+// apps/bot/src/commands/premium.ts
+var ts7 = (iso, f2 = "R") => `<t:${Math.floor(Date.parse(iso) / 1e3)}:${f2}>`;
+function premiumStatusReply(s) {
+  const state = s.active ? s.permanent ? "\u{1F48E} **Premium aktiv** \u2013 dauerhaft" : `\u{1F48E} **Premium aktiv** bis ${ts7(s.expiresAt, "D")} (${ts7(s.expiresAt)})` : s.expiresAt ? `\u26AA **Kein Premium** \u2013 abgelaufen ${ts7(s.expiresAt)}` : "\u26AA **Kein Premium**";
+  const fields = [];
+  if (s.modules.length) {
+    fields.push({
+      name: "Premium-Module",
+      value: s.modules.map((m) => `${s.active || !s.enforced ? "\u2705" : "\u{1F512}"} ${m.name}`).join("\n").slice(0, 1024)
+    });
+  }
+  if (!s.enforced) fields.push({ name: "Hinweis", value: "Zurzeit sind alle Module auch ohne Premium freigeschaltet." });
+  if (!s.active && (s.info || s.link)) fields.push({ name: "Premium bekommen", value: [s.info, s.link].filter(Boolean).join("\n").slice(0, 1024) });
+  if (s.expiringSoon) fields.push({ name: "\u23F3 L\xE4uft bald ab", value: `Noch ${s.daysLeft === 1 ? "1 Tag" : `${s.daysLeft} Tage`}. Verl\xE4ngern mit \`/premium einloesen\`.` });
+  return { ephemeral: true, embeds: [{ title: `Premium \xB7 ${s.server}`.slice(0, 256), description: state, color: s.active ? 11032055 : COLORS.neutral, fields }] };
+}
+var PREMIUM_COMMANDS = [{
+  name: "premium",
+  description: "Premium dieses Servers: Status ansehen oder Code einl\xF6sen",
+  subcommands: [
+    { name: "status", description: "Zeigt, ob dieser Server Premium hat und welche Module dazugeh\xF6ren" },
+    { name: "einloesen", description: "Premium-Code f\xFCr diesen Server einl\xF6sen (nur Server-Admins)", options: [{ name: "code", description: "z. B. PREM-ABCD-EFGH-JKMN", type: "string", required: true, maxLength: 40 }] }
+  ],
+  async run(c) {
+    if (!c.guildId) return errorReply("Premium gilt je Server \u2013 bitte den Befehl auf dem Server benutzen.");
+    try {
+      if (c.opts._sub === "einloesen") {
+        const code = String(c.opts.code ?? "").trim();
+        if (!code) return errorReply("Bitte den Premium-Code angeben.");
+        const r = await c.api.asUser(c.discordId, "POST", "/premium/redeem", { code });
+        await c.runtime?.reregister(c.guildId).catch(() => void 0);
+        return {
+          ephemeral: true,
+          embeds: [{ title: "\u{1F48E} Premium freigeschaltet", color: 11032055, description: r.permanent ? "Dieser Server hat jetzt **dauerhaft** Premium." : `**${r.added}** hinzugef\xFCgt \u2013 Premium l\xE4uft bis ${ts7(r.expiresAt, "D")} (${ts7(r.expiresAt)}).`, fields: [{ name: "Tipp", value: "Neue Befehle erscheinen nach wenigen Sekunden; notfalls Discord neu laden." }] }]
+        };
+      }
+      return premiumStatusReply(await c.api.asUser(c.discordId, "GET", "/premium"));
+    } catch (e) {
+      return mapError(e);
+    }
+  }
+}];
+
 // apps/bot/src/commands/extension4.ts
 var DUTY = { ON_DUTY: "\u{1F7E2} Im Dienst", BREAK: "\u{1F7E1} Pause", OFF_DUTY: "\u26AB Au\xDFer Dienst" };
 var ROLE = { LEADER: "F\xFChrung", DEPUTY: "Stellvertretung", MEMBER: "Mitglied" };
@@ -87231,7 +87275,7 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
         { name: "Dienstplanung & Verwaltung", value: "`/schichtplan anzeigen|meine|uebersicht|anmelden|abmelden|melden` `/termine liste|anmelden|absagen` `/antrag befoerderung|versetzung|status|antworten|zurueckziehen` `/dokument` `/benachrichtigungen dm:`" },
         { name: "Leitung & Team", value: "`/lage` `/vorgang` `/ausbildung` `/verwarnen` `/funkfreigabe` `/teamliste` `/dienstpanel` `/teamchance` `/roblox`" },
         { name: "Ausbildung & Pr\xFCfungen", value: "`/pruefung liste` `/pruefung ergebnisse` `/pruefung ausbildungen` \xB7 Ausbilder: `/pruefung verwalten` `/pruefung bewerten`" },
-        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status`" },
+        { name: "Administration", value: "`/setup` (Einrichtung) `/system status` `/system diagnose` `/system integrations` `/backup status` `/backup erstellen` `/backup wiederherstellen` `/botprofil name|avatar|status` `/premium status` `/premium einloesen`" },
         { name: "Support-Tickets", value: "`/support` \xF6ffnet ein Ticket (Team: `/support mitglied:@\u2026` f\xFCr jemand anderen). Team im Ticket-Kanal: `/ticket` (claim, unclaim, schliessen, anfrage, weiterleiten, hinzufuegen, entfernen, umbenennen, erinnern, notiz, automatik, oeffnen). Ticket-Panels, Kategorien, Fragen und Buttons werden im Dashboard eingerichtet und von dort in Discord gesendet." },
         { name: "F\xFCr alle", value: "Bewerbung \xFCber das Bewerbungs-Panel (auch ohne Verkn\xFCpfung; Fragen per Direktnachricht) \xB7 SEK/Flugstaffel/Ausbilder \xFCber das Qualifikations-Panel \xB7 `/remind-me` (Erinnerung, z. B. `in: 30m`) \xB7 `/erinnerungen`" },
         { name: "Hinweis", value: "Alle Befehle laufen mit **deinen** Rechten im System. Antworten sind nur f\xFCr dich sichtbar." }
@@ -87348,6 +87392,7 @@ ${url}`, color: COLORS.info }], buttons: [{ id: "link", label: "Dashboard \xF6ff
   ...EXAM_COMMANDS,
   ...BOT_PROFILE_COMMANDS,
   ...REMINDER_COMMANDS,
+  ...PREMIUM_COMMANDS,
   ...EXTENSION4_COMMANDS,
   ...ADMINISTRATION_COMMANDS,
   // Lage und Vorgänge (Premium-Funktionen)

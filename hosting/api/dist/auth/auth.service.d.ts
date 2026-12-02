@@ -34,6 +34,7 @@ export declare class AuthService {
             servers: string[];
             globalAdmin: boolean;
             modulesOff: string[];
+            modulesPremium: string[];
             serverDisabled: boolean;
         };
     } | {
@@ -62,6 +63,7 @@ export declare class AuthService {
             servers: string[];
             globalAdmin: boolean;
             modulesOff: string[];
+            modulesPremium: string[];
             serverDisabled: boolean;
         };
     }>;
@@ -90,6 +92,7 @@ export declare class AuthService {
             servers: string[];
             globalAdmin: boolean;
             modulesOff: string[];
+            modulesPremium: string[];
             serverDisabled: boolean;
         };
     }>;
@@ -125,6 +128,7 @@ export declare class AuthService {
         servers: string[];
         globalAdmin: boolean;
         modulesOff: string[];
+        modulesPremium: string[];
         serverDisabled: boolean;
     }>;
     /**

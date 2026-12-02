@@ -6,5 +6,5 @@ import { OwnerModerationService } from './owner-moderation.service';
 import { OwnerToolsService } from './owner-tools.service';
 import { OwnerAlertsService } from './owner-alerts.service';
 
-@Module({ controllers: [OwnerMonitorController, OwnerBotController], providers: [OwnerMonitorService, OwnerLiveService, OwnerModerationService, OwnerToolsService, OwnerAlertsService] })
+@Module({ controllers: [OwnerMonitorController, OwnerBotController], providers: [OwnerMonitorService, OwnerLiveService, OwnerModerationService, OwnerToolsService, OwnerAlertsService], exports: [OwnerMonitorService] })
 export class OwnerMonitorModule {}

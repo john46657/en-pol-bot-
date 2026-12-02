@@ -104,6 +104,7 @@ export declare class AuthController {
         servers: string[];
         globalAdmin: boolean;
         modulesOff: string[];
+        modulesPremium: string[];
         serverDisabled: boolean;
     } | {
         twoFactorRequired: true;
@@ -124,6 +125,7 @@ export declare class AuthController {
         servers: string[];
         globalAdmin: boolean;
         modulesOff: string[];
+        modulesPremium: string[];
         serverDisabled: boolean;
     }>;
     twoFactorStatus(user: AuthUser): Promise<{
@@ -169,6 +171,7 @@ export declare class AuthController {
         servers: string[];
         globalAdmin: boolean;
         modulesOff: string[];
+        modulesPremium: string[];
         serverDisabled: boolean;
     }>;
 }
