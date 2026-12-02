@@ -24,12 +24,12 @@ declare const listQ: z.ZodObject<{
     q: z.ZodOptional<z.ZodString>;
     status: z.ZodDefault<z.ZodEnum<["active", "suspended", "expired", "pending", "disabled", "revoked", "all", "open"]>>;
 }, "strip", z.ZodTypeAny, {
-    status: "active" | "disabled" | "all" | "pending" | "open" | "suspended" | "expired" | "revoked";
+    status: "active" | "disabled" | "all" | "pending" | "open" | "expired" | "suspended" | "revoked";
     page: number;
     pageSize: number;
     q?: string | undefined;
 }, {
-    status?: "active" | "disabled" | "all" | "pending" | "open" | "suspended" | "expired" | "revoked" | undefined;
+    status?: "active" | "disabled" | "all" | "pending" | "open" | "expired" | "suspended" | "revoked" | undefined;
     page?: number | undefined;
     pageSize?: number | undefined;
     q?: string | undefined;
@@ -487,9 +487,9 @@ declare const integrationB: z.ZodObject<{
 declare const exportQ: z.ZodObject<{
     status: z.ZodDefault<z.ZodEnum<["active", "suspended", "expired", "pending", "disabled", "revoked", "all", "open"]>>;
 }, "strip", z.ZodTypeAny, {
-    status: "active" | "disabled" | "all" | "pending" | "open" | "suspended" | "expired" | "revoked";
+    status: "active" | "disabled" | "all" | "pending" | "open" | "expired" | "suspended" | "revoked";
 }, {
-    status?: "active" | "disabled" | "all" | "pending" | "open" | "suspended" | "expired" | "revoked" | undefined;
+    status?: "active" | "disabled" | "all" | "pending" | "open" | "expired" | "suspended" | "revoked" | undefined;
 }>;
 declare const importB: z.ZodObject<{
     csv: z.ZodString;

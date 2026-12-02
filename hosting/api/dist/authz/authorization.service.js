@@ -18,9 +18,11 @@ const permission_service_1 = require("./permission.service");
 const errors_1 = require("../common/errors");
 const guild_context_1 = require("../common/guild-context");
 const premium_store_1 = require("../owner-monitor/premium-store");
+const control_store_1 = require("../owner-monitor/control-store");
 const MESSAGES = {
     UNKNOWN_SERVER: 'Dieser Discord-Server ist nicht registriert.',
     SERVER_DISABLED: 'Dieser Server ist deaktiviert.',
+    BLOCKED: 'Gesperrt vom Betreiber des Bots.',
     NOT_MEMBER: 'Du bist auf diesem Discord-Server kein (bestätigtes) Mitglied.',
     MODULE_DISABLED: 'Dieses Modul ist auf diesem Server deaktiviert.',
     PERMISSION: 'Dafür fehlt dir die Berechtigung.',
@@ -42,6 +44,7 @@ let AuthorizationService = class AuthorizationService {
     servers = new Map();
     modules = new Map();
     deniedLog = new Map();
+    discordIds = new Map();
     constructor(prisma, perms, audit) {
         this.prisma = prisma;
         this.perms = perms;
@@ -72,6 +75,16 @@ let AuthorizationService = class AuthorizationService {
         this.modules.set(serverId, { at: Date.now(), disabled });
         return disabled;
     }
+    /** Vom Bot-Owner gesperrte Discord-ID? (Verknüpfung 60 s zwischengespeichert) */
+    async userBlocked(userId) {
+        let c = this.discordIds.get(userId);
+        if (!c || Date.now() - c.at > 60_000) {
+            const link = await this.prisma.discordLink.findUnique({ where: { userId }, select: { discordId: true } });
+            c = { at: Date.now(), id: link?.discordId ?? null };
+            this.discordIds.set(userId, c);
+        }
+        return !!c.id && (await (0, control_store_1.isDiscordUserBlocked)(this.prisma, c.id));
+    }
     async isMember(userId, serverId) {
         return !!(await this.prisma.serverMembership.findFirst({ where: { serverId, userId, status: 'MEMBER' }, select: { id: true } }));
     }
@@ -80,6 +93,9 @@ let AuthorizationService = class AuthorizationService {
         const server = await this.server(guildId);
         if (!server)
             return deny('UNKNOWN_SERVER');
+        // vom Bot-Owner gesperrter Server: gar nichts mehr (auch nicht das Grundsystem)
+        if (await (0, control_store_1.isGuildBlocked)(this.prisma, guildId))
+            return deny('BLOCKED', 'Dieser Server ist vom Betreiber des Bots gesperrt.');
         const module = (0, shared_1.moduleOfPermission)(permission);
         if ((server.archivedAt || server.status === 'DISABLED') && module !== 'core')
             return deny('SERVER_DISABLED');
@@ -94,6 +110,8 @@ let AuthorizationService = class AuthorizationService {
      * `null` = „Alle Server“: dann gelten nur serverübergreifende, manuell vergebene Rollen und keine Modulprüfung.
      */
     async authorize(userId, guildId, permission, resource = {}) {
+        if (await this.userBlocked(userId))
+            return deny('BLOCKED', 'Dein Konto ist vom Betreiber des Bots gesperrt.');
         if (guildId) {
             const g = await this.gate(userId, guildId, permission);
             if (!g.allowed)

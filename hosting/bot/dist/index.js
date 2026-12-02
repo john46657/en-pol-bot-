@@ -16,6 +16,7 @@ const format_1 = require("./format");
 const live_1 = require("./live");
 const outbox_1 = require("./outbox");
 const owner_report_1 = require("./owner-report");
+const owner_gate_1 = require("./owner-gate");
 const roblox_1 = require("./roblox");
 const welcome_1 = require("./welcome");
 const backup_1 = require("./backup");
@@ -470,6 +471,9 @@ const botProfile = {
 let currentPresence = null;
 /** Owner-Bereich im Dashboard: Live-Feed + Bot-Status (startet mit dem Bot). */
 let ownerFeed = null;
+/** Sperren & Wartung des Bot-Owners (Stand alle 30 s von der API). */
+const ownerGate = new owner_gate_1.OwnerGate(api, () => (client.isReady() ? client : null));
+let stopGate = null;
 const DENIED = (0, format_1.errorReply)('Die Rechteprüfung ist fehlgeschlagen – Aktion aus Sicherheitsgründen abgelehnt. Bitte erneut versuchen.');
 /** Modul eines Buttons/Menüs (Präfix) – für ausgeblendete Module im Bot. */
 const INTERACTION_MODULES = { duty: 'shift_logs', shift: 'shift_logs', leave: 'personnel', trn: 'personnel', exam: 'personnel', quali: 'applications', support: 'support', tk: 'support', cad: 'cad', rwreq: 'communication', drep: 'reports' };
@@ -769,6 +773,15 @@ function wire(c) {
     c.on('error', (e) => console.error('discord client error:', e.message));
     c.on('shardError', (e, id) => console.error(`discord shard ${id} error:`, e.message));
     c.on('interactionCreate', (i) => {
+        // gesperrt oder Wartung: nur ein Hinweis (der Bot-Owner ist ausgenommen; die API prüft Sperren zusätzlich selbst)
+        const gate = ownerGate.message(i.user.id, i.guildId ?? null);
+        if (gate) {
+            if (i.isAutocomplete())
+                void i.respond([]).catch(() => undefined);
+            else if (i.isRepliable())
+                void i.reply({ content: gate, flags: discord_js_1.MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => undefined);
+            return;
+        }
         // Server der Interaktion → API prüft Rechte für genau diesen Server (Server laufen getrennt)
         const task = api_1.guildScope.run(i.guildId ?? null, () => api_1.rolesScope.run(rolesOf(i.member), () => i.isChatInputCommand() ? handleCommand(i) : i.isAutocomplete() ? handleAutocomplete(i) : i.isButton() || i.isModalSubmit() || i.isAnySelectMenu() ? handleComponent(i) : undefined));
         void task?.catch((e) => console.error('interaction failed:', e instanceof Error ? e.message : e));
@@ -809,7 +822,7 @@ function wire(c) {
             void tickets.onMessage(m);
             return;
         } // Verlauf der Support-Tickets
-        if (m.author.bot)
+        if (m.author.bot || ownerGate.state?.blockedUsers.includes(m.author.id))
             return;
         void (0, qualifications_1.handleDirectMessage)({ userId: m.author.id, userName: m.author.username, content: m.content, api, sendDm: (u, msg) => platform.sendDm(u, msg), robloxLookup: (n) => (0, roblox_1.robloxLookup)(n), robloxCheck: (n) => (0, roblox_1.robloxCheck)(n) })
             .catch((e) => console.error('direct message handling failed:', e instanceof Error ? e.message : e));
@@ -913,7 +926,17 @@ function wireReady(client0) {
                 all.set(g, g);
         for (const [id, name] of all)
             await register(id, name);
-        c.on('guildCreate', (g) => { console.log(`added to server ${g.name}`); void register(g.id, g.name); });
+        c.on('guildCreate', (g) => {
+            console.log(`added to server ${g.name}`);
+            // vom Bot-Owner gesperrter Server: sofort wieder verlassen
+            if (ownerGate.state?.blockedGuilds.includes(g.id)) {
+                void ownerGate.leaveBlocked();
+                return;
+            }
+            void register(g.id, g.name);
+        });
+        stopGate?.();
+        stopGate = ownerGate.start();
         // Teamliste und Voice-Widget im Dashboard (alle 5 s und bei Änderungen)
         const presence = (0, presence_1.startPresenceReporter)(() => client, api, { members: intents.members, presences: intents.presences });
         ownerFeed?.stop();

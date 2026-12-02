@@ -10,6 +10,7 @@ exports.OwnerMonitorModule = void 0;
 const common_1 = require("@nestjs/common");
 const owner_monitor_controller_1 = require("./owner-monitor.controller");
 const owner_premium_service_1 = require("./owner-premium.service");
+const owner_control_service_1 = require("./owner-control.service");
 const owner_live_service_1 = require("./owner-live.service");
 const owner_monitor_service_1 = require("./owner-monitor.service");
 const owner_moderation_service_1 = require("./owner-moderation.service");
@@ -19,6 +20,6 @@ let OwnerMonitorModule = class OwnerMonitorModule {
 };
 exports.OwnerMonitorModule = OwnerMonitorModule;
 exports.OwnerMonitorModule = OwnerMonitorModule = __decorate([
-    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController, owner_monitor_controller_1.PremiumController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService, owner_premium_service_1.OwnerPremiumService] })
+    (0, common_1.Module)({ controllers: [owner_monitor_controller_1.OwnerMonitorController, owner_monitor_controller_1.OwnerBotController, owner_monitor_controller_1.PremiumController], providers: [owner_monitor_service_1.OwnerMonitorService, owner_live_service_1.OwnerLiveService, owner_moderation_service_1.OwnerModerationService, owner_tools_service_1.OwnerToolsService, owner_alerts_service_1.OwnerAlertsService, owner_premium_service_1.OwnerPremiumService, owner_control_service_1.OwnerControlService] })
 ], OwnerMonitorModule);
 //# sourceMappingURL=owner-monitor.module.js.map

@@ -1,7 +1,9 @@
+import { type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { type PremiumGrant, type PremiumTier } from '@enrp/shared';
 import { AuthorizationService } from '../authz/authorization.service';
 import { AuditService, type Actor } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { OwnerMonitorService } from './owner-monitor.service';
 import { type PremiumHistory } from './premium-store';
 export interface BulkPremium {
     guildIds: string[];
@@ -21,12 +23,19 @@ export interface Banner {
  * Premium freigeben, Gutschein-Codes, Verlauf und eine Mitteilung in allen Dashboards. Server-Admins sehen nur ihren Stand
  * und lösen Codes ein. Ohne gesperrte Module ändert Premium an den Funktionen nichts.
  */
-export declare class OwnerPremiumService {
+export declare class OwnerPremiumService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma;
     private readonly authz;
     private readonly audit;
+    private readonly owner;
     private bannerCache;
-    constructor(prisma: PrismaService, authz: AuthorizationService, audit: AuditService);
+    private timer;
+    private readonly env;
+    private readonly log;
+    constructor(prisma: PrismaService, authz: AuthorizationService, audit: AuditService, owner: OwnerMonitorService);
+    /** Ablauf-Erinnerungen: kurz nach dem Start und dann stündlich (nicht in Tests). */
+    onModuleInit(): void;
+    onModuleDestroy(): void;
     private names;
     private save;
     /** Owner-Übersicht: alle Server mit Premium-Stand, gesperrte Module, Codes (ohne Klartext), Verlauf. */
@@ -57,6 +66,12 @@ export declare class OwnerPremiumService {
             registered: boolean;
         })[];
         locked: Record<string, "premium" | "premium_plus">;
+        trial: {
+            days: number;
+            tier: PremiumTier;
+        };
+        remind: boolean;
+        trialsUsed: number;
         modules: {
             key: string;
             name: string;
@@ -89,6 +104,25 @@ export declare class OwnerPremiumService {
             message?: string;
         }[];
     }>;
+    /** Testphase (Tage, 0 = aus; Stufe) und Ablauf-Erinnerungen. */
+    setSettings(b: {
+        trial: {
+            days: number;
+            tier: PremiumTier;
+        };
+        remind: boolean;
+    }): Promise<{
+        trial: {
+            days: number;
+            tier: PremiumTier;
+        };
+        remind: boolean;
+    }>;
+    /**
+     * Erinnerungen an den Owner: 7 Tage und 1 Tag vor Ablauf sowie beim Ablauf – je Stufe und Ablaufdatum genau einmal
+     * (übersteht Neustarts). Gibt die gemeldeten Server zurück; ohne Owner-ID oder Token wird nichts als gemeldet markiert.
+     */
+    remindTick(now?: Date): Promise<string[]>;
     /** Welche Module nur mit (welcher) Premium-Stufe laufen. Leer = alles frei. */
     setLocked(locked: Record<string, PremiumTier>): Promise<{
         locked: Record<string, "premium" | "premium_plus">;
@@ -106,6 +140,7 @@ export declare class OwnerPremiumService {
     /** Premium-Stand des gewählten Servers – sehen alle Mitglieder. */
     status(): Promise<{
         guildId: null;
+        trial: null;
         state: import("@enrp/shared").PremiumState;
         tierLabel: null;
         locked: never[];
@@ -114,6 +149,12 @@ export declare class OwnerPremiumService {
         soon?: undefined;
     } | {
         guildId: string;
+        trial: {
+            available: boolean;
+            used: boolean;
+            days: number;
+            tierLabel: string;
+        };
         state: import("@enrp/shared").PremiumState;
         tierLabel: string | null;
         soon: boolean;
@@ -129,6 +170,11 @@ export declare class OwnerPremiumService {
     }>;
     /** Code auf dem gewählten Server einlösen (Recht `modules.manage`): höhere Stufe gewinnt, die Tage werden angehängt. */
     redeem(actor: Actor, code: string): Promise<{
+        state: import("@enrp/shared").PremiumState;
+        tierLabel: string;
+    }>;
+    /** Testphase auf dem gewählten Server starten (Recht `modules.manage`): je Server nur einmal, nicht bei laufendem Premium. */
+    startTrial(actor: Actor): Promise<{
         state: import("@enrp/shared").PremiumState;
         tierLabel: string;
     }>;

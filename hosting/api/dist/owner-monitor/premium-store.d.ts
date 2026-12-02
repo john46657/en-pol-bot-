@@ -17,7 +17,7 @@ export interface PremiumHistory {
     at: string;
     guildId: string;
     name: string;
-    action: 'grant' | 'extend' | 'revoke' | 'redeem';
+    action: 'grant' | 'extend' | 'revoke' | 'redeem' | 'trial';
     tier: PremiumTier | null;
     expiresAt: string | null;
     note: string | null;
@@ -28,6 +28,17 @@ export interface PremiumData {
     locked: Record<string, PremiumTier>;
     codes: PremiumCode[];
     history: PremiumHistory[];
+    /** Testphase, die Server selbst einmal starten können (`days = 0` = aus) */
+    trial: {
+        days: number;
+        tier: PremiumTier;
+    };
+    /** Server → Zeitpunkt der genutzten Testphase (bleibt auch nach Entzug: je Server nur einmal) */
+    trials: Record<string, string>;
+    /** Ablauf-Erinnerungen per Direktnachricht an den Owner */
+    remind: boolean;
+    /** Server → zuletzt gemeldete Stufe samt Ablaufdatum (`d7@2026-…`), damit nichts doppelt kommt */
+    notified: Record<string, string>;
 }
 export declare const PREMIUM_KEY = "owner.premium";
 type Db = Pick<PrismaClient, 'systemSetting'>;

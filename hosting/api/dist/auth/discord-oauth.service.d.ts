@@ -80,6 +80,7 @@ export declare class DiscordOAuthService {
             globalAdmin: boolean;
             modulesOff: string[];
             modulesPremium: string[];
+            serverBlocked: boolean;
             serverDisabled: boolean;
         };
         kind: "login";

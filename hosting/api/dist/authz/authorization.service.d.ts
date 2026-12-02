@@ -2,7 +2,7 @@ import { type PermissionKey } from '@enrp/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
-export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
+export type DenyReason = 'UNKNOWN_SERVER' | 'SERVER_DISABLED' | 'BLOCKED' | 'NOT_MEMBER' | 'MODULE_DISABLED' | 'PERMISSION' | 'FOREIGN_RECORD';
 export type Decision = {
     allowed: true;
 } | {
@@ -36,12 +36,15 @@ export declare class AuthorizationService {
     private servers;
     private modules;
     private deniedLog;
+    private discordIds;
     constructor(prisma: PrismaService, perms: PermissionService, audit: AuditService);
     /** Nach Änderungen an Servern/Modulen (diese Instanz sofort, andere spätestens nach 5 s). */
     invalidate(): void;
     server(guildId: string): Promise<ServerRow | null>;
     /** Abgeschaltete Module eines Servers (ohne Eintrag = an; global ausgeschaltete immer; ohne Premium gesperrte). */
     disabledModules(serverId: string): Promise<Set<string>>;
+    /** Vom Bot-Owner gesperrte Discord-ID? (Verknüpfung 60 s zwischengespeichert) */
+    private userBlocked;
     isMember(userId: string, serverId: string): Promise<boolean>;
     /** Server-/Mitgliedschafts-/Modulprüfung ohne Berechtigung (für Listen effektiver Rechte und eigene Prüfungen). */
     private gate;

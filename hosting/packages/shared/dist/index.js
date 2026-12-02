@@ -193,6 +193,7 @@ __export(index_exports, {
   PLANNED_SHIFT_STATUS_LABEL: () => PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY: () => POLICE_APPLICATION_KEY,
   POSITION_HINT: () => POSITION_HINT,
+  PREMIUM_REMINDER_LABEL: () => PREMIUM_REMINDER_LABEL,
   PREMIUM_TIERS: () => PREMIUM_TIERS,
   PREMIUM_TIER_LABEL: () => PREMIUM_TIER_LABEL,
   PRIORITIES: () => PRIORITIES,
@@ -437,6 +438,7 @@ __export(index_exports, {
   orgUnitSchema: () => orgUnitSchema,
   orgWouldCycle: () => orgWouldCycle,
   overlaps: () => overlaps,
+  ownerGateMessage: () => ownerGateMessage,
   panelFieldSchema: () => panelFieldSchema,
   panelUnits: () => panelUnits,
   parseAiReview: () => parseAiReview,
@@ -468,6 +470,7 @@ __export(index_exports, {
   premiumDaysLabel: () => premiumDaysLabel,
   premiumLockedModules: () => premiumLockedModules,
   premiumRank: () => premiumRank,
+  premiumReminderStage: () => premiumReminderStage,
   premiumState: () => premiumState,
   qualiPanelParts: () => qualiPanelParts,
   qualificationDefSchema: () => qualificationDefSchema,
@@ -5536,6 +5539,21 @@ function premiumLockedModules(locked, state) {
 }
 var normalizePremiumCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 Tag" : `${days} Tage`;
+function premiumReminderStage(state) {
+  if (state.expired) return "expired";
+  if (!state.active || state.daysLeft === null) return null;
+  if (state.daysLeft <= 1) return "d1";
+  if (state.daysLeft <= 7) return "d7";
+  return null;
+}
+var PREMIUM_REMINDER_LABEL = { d7: "l\xE4uft in h\xF6chstens 7 Tagen ab", d1: "l\xE4uft in h\xF6chstens 1 Tag ab", expired: "ist abgelaufen" };
+function ownerGateMessage(s, userId, guildId) {
+  if (!s || s.ownerId && userId === s.ownerId) return null;
+  if (s.blockedUsers.includes(userId)) return "\u26D4 Du bist f\xFCr diesen Bot gesperrt.";
+  if (guildId && s.blockedGuilds.includes(guildId)) return "\u26D4 Dieser Server ist f\xFCr diesen Bot gesperrt.";
+  if (s.maintenance.on) return `\u{1F6E0}\uFE0F ${s.maintenance.message || "Der Bot wird gerade gewartet. Bitte versuche es sp\xE4ter noch einmal."}`;
+  return null;
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   ACCESS_AREAS,
@@ -5711,6 +5729,7 @@ var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 
   PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
+  PREMIUM_REMINDER_LABEL,
   PREMIUM_TIERS,
   PREMIUM_TIER_LABEL,
   PRIORITIES,
@@ -5955,6 +5974,7 @@ var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 
   orgUnitSchema,
   orgWouldCycle,
   overlaps,
+  ownerGateMessage,
   panelFieldSchema,
   panelUnits,
   parseAiReview,
@@ -5986,6 +6006,7 @@ var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 
   premiumDaysLabel,
   premiumLockedModules,
   premiumRank,
+  premiumReminderStage,
   premiumState,
   qualiPanelParts,
   qualificationDefSchema,

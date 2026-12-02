@@ -7,6 +7,7 @@ import { OwnerModerationService } from './owner-moderation.service';
 import { OwnerToolsService } from './owner-tools.service';
 import { OwnerAlertsService } from './owner-alerts.service';
 import { OwnerPremiumService } from './owner-premium.service';
+import { OwnerControlService } from './owner-control.service';
 declare const msgQ: z.ZodObject<{
     before: z.ZodOptional<z.ZodString>;
     after: z.ZodOptional<z.ZodString>;
@@ -410,6 +411,57 @@ declare const bannerBody: z.ZodObject<{
     level: "info" | "danger" | "warning";
     until: string | null;
 }>;
+declare const premiumSettingsBody: z.ZodObject<{
+    trial: z.ZodObject<{
+        days: z.ZodNumber;
+        tier: z.ZodEnum<["premium", "premium_plus"]>;
+    }, "strip", z.ZodTypeAny, {
+        tier: "premium" | "premium_plus";
+        days: number;
+    }, {
+        tier: "premium" | "premium_plus";
+        days: number;
+    }>;
+    remind: z.ZodBoolean;
+}, "strip", z.ZodTypeAny, {
+    remind: boolean;
+    trial: {
+        tier: "premium" | "premium_plus";
+        days: number;
+    };
+}, {
+    remind: boolean;
+    trial: {
+        tier: "premium" | "premium_plus";
+        days: number;
+    };
+}>;
+declare const maintenanceBody: z.ZodObject<{
+    on: z.ZodBoolean;
+    message: z.ZodDefault<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    message: string;
+    on: boolean;
+}, {
+    on: boolean;
+    message?: string | undefined;
+}>;
+declare const blockBody: z.ZodObject<{
+    kind: z.ZodEnum<["guild", "user"]>;
+    id: z.ZodString;
+    reason: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, "strip", z.ZodTypeAny, {
+    id: string;
+    kind: "user" | "guild";
+    reason?: string | null | undefined;
+    name?: string | null | undefined;
+}, {
+    id: string;
+    kind: "user" | "guild";
+    reason?: string | null | undefined;
+    name?: string | null | undefined;
+}>;
 declare const redeemBody: z.ZodObject<{
     code: z.ZodString;
 }, "strip", z.ZodTypeAny, {
@@ -442,7 +494,8 @@ export declare class OwnerMonitorController {
     private readonly tools;
     private readonly alerts;
     private readonly premium;
-    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService, tools: OwnerToolsService, alerts: OwnerAlertsService, premium: OwnerPremiumService);
+    private readonly control;
+    constructor(s: OwnerMonitorService, live: OwnerLiveService, prisma: PrismaService, mod: OwnerModerationService, tools: OwnerToolsService, alerts: OwnerAlertsService, premium: OwnerPremiumService, control: OwnerControlService);
     private owner;
     /** Darf ich die Owner-Seite sehen? (Menüpunkt nur dann einblenden) */
     me(a: Actor): Promise<{
@@ -674,6 +727,12 @@ export declare class OwnerMonitorController {
             registered: boolean;
         })[];
         locked: Record<string, "premium" | "premium_plus">;
+        trial: {
+            days: number;
+            tier: import("@enrp/shared").PremiumTier;
+        };
+        remind: boolean;
+        trialsUsed: number;
         modules: {
             key: string;
             name: string;
@@ -714,6 +773,77 @@ export declare class OwnerMonitorController {
         codes: string[];
     }>;
     premiumDeleteCode(a: Actor, id: string): Promise<void>;
+    /** Testphase und Ablauf-Erinnerungen. */
+    premiumSettings(a: Actor, b: z.infer<typeof premiumSettingsBody>): Promise<{
+        trial: {
+            days: number;
+            tier: import("@enrp/shared").PremiumTier;
+        };
+        remind: boolean;
+    }>;
+    /** Erinnerungen jetzt prüfen und senden (sonst stündlich). */
+    premiumRemind(a: Actor): Promise<{
+        sent: string[];
+    }>;
+    controlState(a: Actor): Promise<{
+        blockedUsers: {
+            account: {
+                displayName: string;
+                username: string;
+            } | null;
+            id: string;
+            name: string | null;
+            reason: string | null;
+            at: string;
+        }[];
+        maintenance: {
+            on: boolean;
+            message: string;
+            since: string | null;
+        };
+        blockedGuilds: import("./control-store").BlockEntry[];
+    }>;
+    maintenance(a: Actor, b: z.infer<typeof maintenanceBody>): Promise<{
+        on: boolean;
+        message: string;
+        since: string | null;
+    }>;
+    block(a: Actor, b: z.infer<typeof blockBody>): Promise<{
+        blockedUsers: {
+            account: {
+                displayName: string;
+                username: string;
+            } | null;
+            id: string;
+            name: string | null;
+            reason: string | null;
+            at: string;
+        }[];
+        maintenance: {
+            on: boolean;
+            message: string;
+            since: string | null;
+        };
+        blockedGuilds: import("./control-store").BlockEntry[];
+    }>;
+    unblock(a: Actor, kind: 'guild' | 'user', id: string): Promise<{
+        blockedUsers: {
+            account: {
+                displayName: string;
+                username: string;
+            } | null;
+            id: string;
+            name: string | null;
+            reason: string | null;
+            at: string;
+        }[];
+        maintenance: {
+            on: boolean;
+            message: string;
+            since: string | null;
+        };
+        blockedGuilds: import("./control-store").BlockEntry[];
+    }>;
     /** Mitteilung oben in allen Dashboards (z. B. Wartung). */
     setBanner(a: Actor, b: z.infer<typeof bannerBody>): Promise<{
         banner: {
@@ -920,7 +1050,10 @@ declare const botLogsBody: z.ZodObject<{
 export declare class OwnerBotController {
     private readonly live;
     private readonly alerts;
-    constructor(live: OwnerLiveService, alerts: OwnerAlertsService);
+    private readonly control;
+    constructor(live: OwnerLiveService, alerts: OwnerAlertsService, control: OwnerControlService);
+    /** Sperren & Wartung (fragt der Bot alle 30 s ab). */
+    state(): Promise<import("@enrp/shared").OwnerControlState>;
     feed(b: z.infer<typeof feedBody>): Promise<void>;
     status(b: z.infer<typeof statusBody>): void;
     /** Log-Zeilen des Bots für die Owner-Konsole (werden hier noch einmal geschwärzt). */
@@ -932,6 +1065,7 @@ export declare class PremiumController {
     constructor(premium: OwnerPremiumService);
     status(): Promise<{
         guildId: null;
+        trial: null;
         state: import("@enrp/shared").PremiumState;
         tierLabel: null;
         locked: never[];
@@ -940,6 +1074,12 @@ export declare class PremiumController {
         soon?: undefined;
     } | {
         guildId: string;
+        trial: {
+            available: boolean;
+            used: boolean;
+            days: number;
+            tierLabel: string;
+        };
         state: import("@enrp/shared").PremiumState;
         tierLabel: string | null;
         soon: boolean;
@@ -952,6 +1092,10 @@ export declare class PremiumController {
             };
         };
         banner: import("./owner-premium.service").Banner | null;
+    }>;
+    trial(a: Actor): Promise<{
+        state: import("@enrp/shared").PremiumState;
+        tierLabel: string;
     }>;
     banner(): Promise<{
         banner: import("./owner-premium.service").Banner | null;

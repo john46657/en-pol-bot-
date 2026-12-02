@@ -4997,6 +4997,21 @@ function premiumLockedModules(locked, state) {
 }
 var normalizePremiumCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 var premiumDaysLabel = (days) => days === null ? "unbegrenzt" : days === 1 ? "1 Tag" : `${days} Tage`;
+function premiumReminderStage(state) {
+  if (state.expired) return "expired";
+  if (!state.active || state.daysLeft === null) return null;
+  if (state.daysLeft <= 1) return "d1";
+  if (state.daysLeft <= 7) return "d7";
+  return null;
+}
+var PREMIUM_REMINDER_LABEL = { d7: "l\xE4uft in h\xF6chstens 7 Tagen ab", d1: "l\xE4uft in h\xF6chstens 1 Tag ab", expired: "ist abgelaufen" };
+function ownerGateMessage(s, userId, guildId) {
+  if (!s || s.ownerId && userId === s.ownerId) return null;
+  if (s.blockedUsers.includes(userId)) return "\u26D4 Du bist f\xFCr diesen Bot gesperrt.";
+  if (guildId && s.blockedGuilds.includes(guildId)) return "\u26D4 Dieser Server ist f\xFCr diesen Bot gesperrt.";
+  if (s.maintenance.on) return `\u{1F6E0}\uFE0F ${s.maintenance.message || "Der Bot wird gerade gewartet. Bitte versuche es sp\xE4ter noch einmal."}`;
+  return null;
+}
 export {
   ACCESS_AREAS,
   ACCESS_LEVELS,
@@ -5171,6 +5186,7 @@ export {
   PLANNED_SHIFT_STATUS_LABEL,
   POLICE_APPLICATION_KEY,
   POSITION_HINT,
+  PREMIUM_REMINDER_LABEL,
   PREMIUM_TIERS,
   PREMIUM_TIER_LABEL,
   PRIORITIES,
@@ -5415,6 +5431,7 @@ export {
   orgUnitSchema,
   orgWouldCycle,
   overlaps,
+  ownerGateMessage,
   panelFieldSchema,
   panelUnits,
   parseAiReview,
@@ -5446,6 +5463,7 @@ export {
   premiumDaysLabel,
   premiumLockedModules,
   premiumRank,
+  premiumReminderStage,
   premiumState,
   qualiPanelParts,
   qualificationDefSchema,

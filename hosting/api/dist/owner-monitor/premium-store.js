@@ -9,7 +9,7 @@ const guild_context_1 = require("../common/guild-context");
 exports.PREMIUM_KEY = 'owner.premium';
 const TTL = 5_000;
 let cache = null;
-const empty = () => ({ servers: {}, locked: {}, codes: [], history: [] });
+const empty = () => ({ servers: {}, locked: {}, codes: [], history: [], trial: { days: 0, tier: 'premium' }, trials: {}, remind: true, notified: {} });
 /** Gespeicherten Stand lesen (5 s zwischengespeichert; ungültige Teile werden verworfen statt zu werfen). */
 async function readPremium(db, fresh = false) {
     if (!fresh && cache && Date.now() - cache.at < TTL)
@@ -25,6 +25,11 @@ async function readPremium(db, fresh = false) {
             data.locked[m] = t;
     data.codes = Array.isArray(v.codes) ? v.codes : [];
     data.history = Array.isArray(v.history) ? v.history : [];
+    if (v.trial && Number.isInteger(v.trial.days) && (0, shared_1.isPremiumTier)(v.trial.tier))
+        data.trial = { days: Math.max(0, Math.min(90, v.trial.days)), tier: v.trial.tier };
+    data.trials = v.trials && typeof v.trials === 'object' ? v.trials : {};
+    data.remind = v.remind !== false;
+    data.notified = v.notified && typeof v.notified === 'object' ? v.notified : {};
     cache = { at: Date.now(), data };
     return data;
 }

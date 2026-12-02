@@ -18,6 +18,9 @@ const audit_service_1 = require("../audit/audit.service");
 const errors_1 = require("../common/errors");
 const guild_context_1 = require("../common/guild-context");
 const prisma_service_1 = require("../prisma/prisma.service");
+const env_1 = require("../config/env");
+const discord_rest_1 = require("./discord-rest");
+const owner_monitor_service_1 = require("./owner-monitor.service");
 const premium_store_1 = require("./premium-store");
 const BANNER_KEY = 'owner.banner';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O/1/I
@@ -37,12 +40,28 @@ let OwnerPremiumService = class OwnerPremiumService {
     prisma;
     authz;
     audit;
+    owner;
     bannerCache = null;
-    constructor(prisma, authz, audit) {
+    timer = null;
+    env = (0, env_1.loadEnv)();
+    log = new common_1.Logger('OwnerPremium');
+    constructor(prisma, authz, audit, owner) {
         this.prisma = prisma;
         this.authz = authz;
         this.audit = audit;
+        this.owner = owner;
     }
+    /** Ablauf-Erinnerungen: kurz nach dem Start und dann stündlich (nicht in Tests). */
+    onModuleInit() {
+        if (process.env.NODE_ENV === 'test')
+            return;
+        const run = () => void this.remindTick().catch((e) => this.log.warn(`Erinnerungen: ${e instanceof Error ? e.message : e}`));
+        setTimeout(run, 60_000).unref();
+        this.timer = setInterval(run, 3_600_000);
+        this.timer.unref();
+    }
+    onModuleDestroy() { if (this.timer)
+        clearInterval(this.timer); }
     async names() {
         const rows = await this.prisma.discordServer.findMany({ select: { guildId: true, name: true } });
         return new Map(rows.map((r) => [r.guildId, r.name]));
@@ -73,6 +92,7 @@ let OwnerPremiumService = class OwnerPremiumService {
         return {
             servers,
             locked: d.locked,
+            trial: d.trial, remind: d.remind, trialsUsed: Object.keys(d.trials).length,
             modules: shared_1.LOCKABLE_MODULES.map((m) => ({ key: m.key, name: m.name, description: m.description })),
             codes: d.codes.map(({ hash: _h, ...c }) => c).reverse(),
             history: [...d.history].reverse().slice(0, 200),
@@ -118,6 +138,56 @@ let OwnerPremiumService = class OwnerPremiumService {
         await this.save(d);
         return { results };
     }
+    /** Testphase (Tage, 0 = aus; Stufe) und Ablauf-Erinnerungen. */
+    async setSettings(b) {
+        const d = await (0, premium_store_1.readPremium)(this.prisma, true);
+        d.trial = b.trial;
+        d.remind = b.remind;
+        await this.save(d);
+        return { trial: d.trial, remind: d.remind };
+    }
+    /**
+     * Erinnerungen an den Owner: 7 Tage und 1 Tag vor Ablauf sowie beim Ablauf – je Stufe und Ablaufdatum genau einmal
+     * (übersteht Neustarts). Gibt die gemeldeten Server zurück; ohne Owner-ID oder Token wird nichts als gemeldet markiert.
+     */
+    async remindTick(now = new Date()) {
+        const d = await (0, premium_store_1.readPremium)(this.prisma, true);
+        if (!d.remind)
+            return [];
+        const names = await this.names();
+        const due = [];
+        for (const [guildId, grant] of Object.entries(d.servers)) {
+            const stage = (0, shared_1.premiumReminderStage)((0, shared_1.premiumState)(grant, now));
+            if (!stage)
+                continue;
+            const key = `${stage}@${grant.expiresAt}`;
+            if (d.notified[guildId] === key)
+                continue;
+            // abgelaufen, aber nie vorher gemeldet → trotzdem nur die Ablauf-Meldung
+            const name = names.get(guildId) ?? guildId;
+            due.push({ guildId, name, key, text: `**${name}**: ${shared_1.PREMIUM_TIER_LABEL[grant.tier]} ${shared_1.PREMIUM_REMINDER_LABEL[stage]}${grant.expiresAt ? ` (${new Date(grant.expiresAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })})` : ''}${grant.note ? ` – ${grant.note}` : ''}` });
+        }
+        if (!due.length)
+            return [];
+        const ownerId = await this.owner.ownerDiscordId();
+        const token = this.env.DISCORD_TOKEN;
+        if (!ownerId || !token)
+            return [];
+        const ch = await (0, discord_rest_1.discord)(token, 'POST', '/users/@me/channels', { recipient_id: ownerId });
+        if (!ch.ok)
+            return [];
+        const { id } = (await ch.json());
+        const r = await (0, discord_rest_1.discord)(token, 'POST', `/channels/${id}/messages`, {
+            embeds: [{ title: '⭐ Premium-Erinnerung', color: 0xf59e0b, description: due.map((x) => `• ${x.text}`).join('\n').slice(0, 4000), footer: { text: 'Verlängern im Owner-Bereich → Premium' } }],
+            allowed_mentions: { parse: [] },
+        });
+        if (!r.ok)
+            return [];
+        for (const x of due)
+            d.notified[x.guildId] = x.key;
+        await (0, premium_store_1.writePremium)(this.prisma, d);
+        return due.map((x) => x.guildId);
+    }
     /** Welche Module nur mit (welcher) Premium-Stufe laufen. Leer = alles frei. */
     async setLocked(locked) {
         for (const k of Object.keys(locked))
@@ -154,11 +224,12 @@ let OwnerPremiumService = class OwnerPremiumService {
         const guildId = (0, guild_context_1.currentGuild)();
         const banner = await this.banner();
         if (!guildId)
-            return { guildId: null, state: (0, shared_1.premiumState)(null), tierLabel: null, locked: [], lockedAll: {}, banner };
+            return { guildId: null, trial: null, state: (0, shared_1.premiumState)(null), tierLabel: null, locked: [], lockedAll: {}, banner };
         const d = await (0, premium_store_1.readPremium)(this.prisma);
         const state = (0, shared_1.premiumState)(d.servers[guildId]);
         const lockedAll = Object.fromEntries(Object.entries(d.locked).map(([k, t]) => [k, { tier: t, tierLabel: shared_1.PREMIUM_TIER_LABEL[t], name: shared_1.LOCKABLE_MODULES.find((m) => m.key === k)?.name ?? k }]));
-        return { guildId, state, tierLabel: state.tier ? shared_1.PREMIUM_TIER_LABEL[state.tier] : null, soon: state.active && state.daysLeft !== null && state.daysLeft <= SOON_DAYS, locked: (0, shared_1.premiumLockedModules)(d.locked, state), lockedAll, banner };
+        const trial = { available: d.trial.days > 0 && !d.trials[guildId] && !state.active, used: !!d.trials[guildId], days: d.trial.days, tierLabel: shared_1.PREMIUM_TIER_LABEL[d.trial.tier] };
+        return { guildId, trial, state, tierLabel: state.tier ? shared_1.PREMIUM_TIER_LABEL[state.tier] : null, soon: state.active && state.daysLeft !== null && state.daysLeft <= SOON_DAYS, locked: (0, shared_1.premiumLockedModules)(d.locked, state), lockedAll, banner };
     }
     /** Code auf dem gewählten Server einlösen (Recht `modules.manage`): höhere Stufe gewinnt, die Tage werden angehängt. */
     async redeem(actor, code) {
@@ -188,6 +259,30 @@ let OwnerPremiumService = class OwnerPremiumService {
         await this.audit.record(actor, { action: 'premium.redeem', module: 'core', entityType: 'Premium', after: { guildId, tier: g.tier, expiresAt: g.expiresAt } }).catch(() => undefined);
         return { state: (0, shared_1.premiumState)(g, now), tierLabel: shared_1.PREMIUM_TIER_LABEL[g.tier] };
     }
+    /** Testphase auf dem gewählten Server starten (Recht `modules.manage`): je Server nur einmal, nicht bei laufendem Premium. */
+    async startTrial(actor) {
+        const guildId = (0, guild_context_1.currentGuild)();
+        if (!guildId)
+            throw new errors_1.AppError('VALIDATION_FAILED', 'Wähle oben zuerst einen Server.');
+        const server = await this.authz.server(guildId);
+        if (!server || server.archivedAt)
+            throw new errors_1.AppError('NOT_FOUND', 'Dieser Server ist nicht registriert.');
+        const d = await (0, premium_store_1.readPremium)(this.prisma, true);
+        if (d.trial.days <= 0)
+            throw new errors_1.AppError('VALIDATION_FAILED', 'Eine Testphase wird gerade nicht angeboten.');
+        if (d.trials[guildId])
+            throw new errors_1.AppError('CONFLICT', 'Dieser Server hat die Testphase schon genutzt.');
+        const now = new Date();
+        if ((0, shared_1.premiumState)(d.servers[guildId], now).active)
+            throw new errors_1.AppError('CONFLICT', 'Dieser Server hat schon Premium.');
+        const g = { tier: d.trial.tier, since: now.toISOString(), expiresAt: new Date(now.getTime() + d.trial.days * 86_400_000).toISOString(), note: 'Testphase', source: 'trial' };
+        d.servers[guildId] = g;
+        d.trials[guildId] = now.toISOString();
+        d.history.push({ at: now.toISOString(), guildId, name: server.name, action: 'trial', tier: g.tier, expiresAt: g.expiresAt, note: `${d.trial.days} Tage`, by: actor.userId ?? 'bot' });
+        await this.save(d);
+        await this.audit.record(actor, { action: 'premium.trial', module: 'core', entityType: 'Premium', after: { guildId, tier: g.tier, expiresAt: g.expiresAt } }).catch(() => undefined);
+        return { state: (0, shared_1.premiumState)(g, now), tierLabel: shared_1.PREMIUM_TIER_LABEL[g.tier] };
+    }
     // ───────── Mitteilung in allen Dashboards ─────────
     async banner() {
         if (!this.bannerCache || Date.now() - this.bannerCache.at > 10_000) {
@@ -209,6 +304,6 @@ let OwnerPremiumService = class OwnerPremiumService {
 exports.OwnerPremiumService = OwnerPremiumService;
 exports.OwnerPremiumService = OwnerPremiumService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService, authorization_service_1.AuthorizationService, audit_service_1.AuditService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService, authorization_service_1.AuthorizationService, audit_service_1.AuditService, owner_monitor_service_1.OwnerMonitorService])
 ], OwnerPremiumService);
 //# sourceMappingURL=owner-premium.service.js.map

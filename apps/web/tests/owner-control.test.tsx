@@ -12,7 +12,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('Owner-Bereich → Sperren & Wartung', () => {
   it('Wartung starten, Server aus der Liste sperren (mit Bestätigung), entsperren', async () => {
     const calls: { method: string; url: string; body: unknown }[] = [];
-    let state = { maintenance: { on: false, message: '', since: null }, blockedGuilds: [] as unknown[], blockedUsers: [{ id: '456456456456456456', name: null, reason: 'Spam', at: '2026-12-01T00:00:00Z', account: { displayName: 'Böse', username: 'boese' } }] };
+    let state = { maintenance: { on: false, message: '', since: null as string | null }, blockedGuilds: [] as unknown[], blockedUsers: [{ id: '456456456456456456', name: null, reason: 'Spam', at: '2026-12-01T00:00:00Z', account: { displayName: 'Böse', username: 'boese' } }] };
     vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
       const method = init?.method ?? 'GET'; const u = String(url);
       calls.push({ method, url: u, body: init?.body ? JSON.parse(String(init.body)) as unknown : undefined });
